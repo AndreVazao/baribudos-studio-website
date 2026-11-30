@@ -34,6 +34,7 @@ export async function POST(request: Request) {
   }
 
   let createdCheckoutId: string | null = null;
+  let createdStripeSessionId: string | null = null;
   try {
     const currentUser = await getCurrentUser();
     const normalizedEmail = currentUser?.email || String(email || "").toLowerCase().trim();
@@ -106,7 +107,8 @@ export async function POST(request: Request) {
         checkoutId: checkout.id,
         userEmail: normalizedEmail,
       },
-    });
+    }, { idempotencyKey: checkout.id });
+    createdStripeSessionId = typeof session.id === "string" ? session.id : null;
 
     let stripeCheckoutUrlIsTrusted = false;
     if (typeof session.url === "string" && session.url) {
@@ -120,12 +122,34 @@ export async function POST(request: Request) {
     }
 
     if (!session.id || !stripeCheckoutUrlIsTrusted) {
-      await prisma.checkout.updateMany({
-        where: { id: checkout.id, status: "PENDING", providerRef: null },
-        data: { status: "FAILED" },
-      });
-      createdCheckoutId = null;
-      return NextResponse.json({ error: "Resposta Stripe inválida." }, { status: 502 });
+      let sessionExpired = false;
+      if (createdStripeSessionId) {
+        try {
+          await stripe.checkout.sessions.expire(createdStripeSessionId);
+          sessionExpired = true;
+        } catch {
+          // Keep the checkout pending and attach the provider reference if possible:
+          // the session may already be paid/completed and webhook reconciliation must remain possible.
+        }
+      }
+      if (sessionExpired || !createdStripeSessionId) {
+        await prisma.checkout.updateMany({
+          where: {
+            id: checkout.id,
+            status: "PENDING",
+            OR: [{ providerRef: null }, { providerRef: createdStripeSessionId }],
+          },
+          data: { status: "FAILED" },
+        });
+        createdCheckoutId = null;
+        createdStripeSessionId = null;
+      } else {
+        await prisma.checkout.updateMany({
+          where: { id: checkout.id, status: "PENDING", providerRef: null },
+          data: { providerRef: createdStripeSessionId },
+        });
+      }
+      return NextResponse.json({ error: "Resposta Stripe inválida." }, { status: 502);
     }
 
     await prisma.checkout.update({
@@ -138,13 +162,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, url: session.url });
   } catch {
     if (createdCheckoutId) {
+      let sessionExpired = !createdStripeSessionId;
+      if (createdStripeSessionId) {
+        try {
+          const stripe = getStripe();
+          await stripe.checkout.sessions.expire(createdStripeSessionId);
+          sessionExpired = true;
+        } catch {
+          sessionExpired = false;
+        }
+      }
+
       try {
-        await prisma.checkout.updateMany({
-          where: { id: createdCheckoutId, status: "PENDING", providerRef: null },
-          data: { status: "FAILED" },
-        });
+        if (sessionExpired) {
+          await prisma.checkout.updateMany({
+            where: {
+              id: createdCheckoutId,
+              status: "PENDING",
+              OR: [{ providerRef: null }, { providerRef: createdStripeSessionId }],
+            },
+            data: { status: "FAILED" },
+          });
+        } else if (createdStripeSessionId) {
+          // Expiration could not be confirmed. Preserve a provider reference so
+          // a paid webhook can reconcile rather than silently losing fulfillment.
+          await prisma.checkout.updateMany({
+            where: { id: createdCheckoutId, status: "PENDING", providerRef: null },
+            data: { providerRef: createdStripeSessionId },
+          });
+        }
       } catch {
-        // Keep the generic error; database reconciliation must handle residual orphans.
+        // Database reconciliation is still required if persistence is unavailable.
       }
     }
     return NextResponse.json(
