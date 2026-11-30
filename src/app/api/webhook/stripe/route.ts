@@ -62,8 +62,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Checkout não encontrado." }, { status: 404 });
     }
 
-    if (checkout.provider !== "STRIPE" || checkout.providerRef !== session.id || session.mode !== "payment") {
+    if (checkout.provider !== "STRIPE" || session.mode !== "payment" || session.metadata?.checkoutId !== checkout.id) {
       return NextResponse.json({ error: "Sessão Stripe não corresponde ao checkout." }, { status: 409 });
+    }
+
+    // Recovery path for a provider session created successfully while the local
+    // providerRef write failed. The signed webhook's checkoutId metadata is the
+    // lookup key; bind only an untouched pending checkout after amount/currency
+    // checks, using a conditional write to prevent races or reassignment.
+    if (checkout.providerRef !== session.id) {
+      const canRecoverProviderRef = checkout.status === "PENDING"
+        && checkout.providerRef === null
+        && session.amount_total === checkout.amountCents
+        && String(session.currency || "").toUpperCase() === checkout.currency.toUpperCase();
+      if (canRecoverProviderRef) {
+        await prisma.checkout.updateMany({
+          where: {
+            id: checkout.id,
+            provider: "STRIPE",
+            status: "PENDING",
+            providerRef: null,
+          },
+          data: { providerRef: session.id },
+        });
+      }
+      const reconciledCheckout = await prisma.checkout.findUnique({
+        where: { id: checkout.id },
+        include: { items: true },
+      });
+      if (!reconciledCheckout || reconciledCheckout.providerRef !== session.id) {
+        return NextResponse.json({ error: "Sessão Stripe não corresponde ao checkout." }, { status: 409 });
+      }
     }
 
     if (event.type === "checkout.session.async_payment_failed") {
