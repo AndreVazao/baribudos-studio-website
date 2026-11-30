@@ -33,3 +33,16 @@ test("Stripe checkout expires sessions that cannot be persisted and keeps webhoo
   assert.ok(route.includes("sessionExpired = true"));
   assert.ok(route.includes("sessionExpired = false"));
 });
+
+test("Stripe webhook can safely bind a signed orphan session to its pending checkout", async () => {
+  const route = await readFile(new URL("../src/app/api/webhook/stripe/route.ts", import.meta.url), "utf8");
+  assert.ok(route.includes("session.metadata?.checkoutId !== checkout.id"));
+  assert.ok(route.includes("checkout.status === \"PENDING\""));
+  assert.ok(route.includes("checkout.providerRef === null"));
+  assert.ok(route.includes("session.amount_total === checkout.amountCents"));
+  assert.ok(route.includes("String(session.currency || \"\").toUpperCase() === checkout.currency.toUpperCase()"));
+  assert.ok(route.includes('where: { id: checkout.id, provider: "STRIPE", status: "PENDING", providerRef: null }'));
+  assert.ok(route.includes("data: { providerRef: session.id }"));
+  assert.ok(route.includes("checkout = await prisma.checkout.findUnique"));
+  assert.ok(route.includes("checkout.providerRef !== session.id"));
+});
