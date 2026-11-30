@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Checkout metadata em falta." }, { status: 400 });
     }
 
-    const checkout = await prisma.checkout.findUnique({
+    let checkout = await prisma.checkout.findUnique({
       where: { id: checkoutId },
       include: { items: true },
     });
@@ -86,11 +86,11 @@ export async function POST(request: Request) {
           data: { providerRef: session.id },
         });
       }
-      const reconciledCheckout = await prisma.checkout.findUnique({
+      checkout = await prisma.checkout.findUnique({
         where: { id: checkout.id },
         include: { items: true },
       });
-      if (!reconciledCheckout || reconciledCheckout.providerRef !== session.id) {
+      if (!checkout || checkout.providerRef !== session.id) {
         return NextResponse.json({ error: "Sessão Stripe não corresponde ao checkout." }, { status: 409 });
       }
     }
