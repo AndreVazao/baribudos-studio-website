@@ -149,7 +149,7 @@ export async function POST(request: Request) {
           data: { providerRef: createdStripeSessionId },
         });
       }
-      return NextResponse.json({ error: "Resposta Stripe inválida." }, { status: 502);
+      return NextResponse.json({ error: "Resposta Stripe inválida." }, { status: 502 });
     }
 
     await prisma.checkout.update({
