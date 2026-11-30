@@ -48,4 +48,5 @@ test("Stripe webhook can safely bind a signed orphan session to its pending chec
   assert.ok(route.includes("data: { providerRef: session.id }"));
   assert.ok(route.includes("checkout = await prisma.checkout.findUnique"));
   assert.ok(route.includes("checkout.providerRef !== session.id"));
+  assert.match(route, /where:\s*\{\s*id: checkout\.id,\s*provider: "STRIPE",\s*status: "PENDING",\s*providerRef: null,\s*\}/);
 });
