@@ -22,3 +22,14 @@ test("Stripe checkout marks provider failures and malformed sessions as failed o
   assert.ok(route.includes('parsedStripeCheckoutUrl.hostname === "checkout.stripe.com"'));
   assert.ok(route.includes("!stripeCheckoutUrlIsTrusted"));
 });
+
+test("Stripe checkout expires sessions that cannot be persisted and keeps webhook reconciliation if expiry fails", async () => {
+  const route = await readFile(new URL("../src/app/api/checkout/stripe/route.ts", import.meta.url), "utf8");
+  assert.ok(route.includes("createdStripeSessionId: string | null = null"));
+  assert.ok(route.includes("{ idempotencyKey: checkout.id }"));
+  assert.ok(route.includes("stripe.checkout.sessions.expire(createdStripeSessionId)"));
+  assert.ok(route.includes("OR: [{ providerRef: null }, { providerRef: createdStripeSessionId }]"));
+  assert.ok(route.includes("data: { providerRef: createdStripeSessionId }"));
+  assert.ok(route.includes("sessionExpired = true"));
+  assert.ok(route.includes("sessionExpired = false"));
+});
