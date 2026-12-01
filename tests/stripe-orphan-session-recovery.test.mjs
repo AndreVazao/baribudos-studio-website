@@ -19,12 +19,25 @@ const session = (overrides = {}) => ({
   currency: "eur",
   ...overrides,
 });
-const mockPersistence = (ref = "cs_test_123") => {
+
+const mockPersistence = (initialCheckout = checkout(), { raceProviderRef } = {}) => {
   const calls = [];
+  let state = { ...initialCheckout };
   return {
     calls,
-    updateMany: async (args) => { calls.push(args); },
-    findCheckout: async (id) => ({ ...checkout(), id, providerRef: ref }),
+    get state() { return state; },
+    updateMany: async (args) => {
+      calls.push(args);
+      const where = args.where;
+      const matches = state.id === where.id
+        && state.provider === where.provider
+        && state.status === where.status
+        && state.providerRef === where.providerRef;
+      if (matches) state = { ...state, ...args.data };
+      if (raceProviderRef !== undefined) state = { ...state, providerRef: raceProviderRef };
+      return { count: matches ? 1 : 0 };
+    },
+    findCheckout: async (id) => state.id === id ? { ...state } : null,
   };
 };
 
@@ -34,6 +47,7 @@ test("binds a signed-session candidate only when checkout is pending and untouch
     checkout: checkout(), session: session(), ...persistence,
   });
   assert.equal(recovered.providerRef, "cs_test_123");
+  assert.equal(persistence.state.providerRef, "cs_test_123");
   assert.equal(persistence.calls.length, 1);
   assert.deepEqual(persistence.calls[0].where, {
     id: "checkout_123", provider: "STRIPE", status: "PENDING", providerRef: null,
@@ -52,6 +66,7 @@ test("rejects amount or currency mismatch without touching persistence", async (
     });
     assert.equal(result, null);
     assert.equal(persistence.calls.length, 0);
+    assert.equal(persistence.state.providerRef, null);
   }
 });
 
@@ -63,7 +78,7 @@ test("rejects failed, paid, foreign provider, non-payment, and metadata-mismatch
     checkout({ providerRef: "cs_other" }),
   ];
   for (const candidateCheckout of cases) {
-    const persistence = mockPersistence();
+    const persistence = mockPersistence(candidateCheckout);
     const result = await recoverStripeProviderRefIfOrphan({
       checkout: candidateCheckout, session: session(), ...persistence,
     });
@@ -83,21 +98,31 @@ test("rejects failed, paid, foreign provider, non-payment, and metadata-mismatch
   }
 });
 
-test("rejects concurrent binding when refetch reveals another session or no binding", async () => {
-  for (const providerRef of ["cs_other", null]) {
-    const persistence = mockPersistence(providerRef);
-    const result = await recoverStripeProviderRefIfOrphan({
-      checkout: checkout(), session: session(), ...persistence,
-    });
-    assert.equal(result, null);
-    assert.equal(persistence.calls.length, 1);
-  }
+test("rejects concurrent binding when another session wins the conditional update", async () => {
+  const persistence = mockPersistence(checkout(), { raceProviderRef: "cs_other" });
+  const result = await recoverStripeProviderRefIfOrphan({
+    checkout: checkout(), session: session(), ...persistence,
+  });
+  assert.equal(result, null);
+  assert.equal(persistence.state.providerRef, "cs_other");
+  assert.equal(persistence.calls.length, 1);
+});
+
+test("rejects recovery when conditional persistence update is not reflected on refetch", async () => {
+  const persistence = mockPersistence(checkout(), { raceProviderRef: null });
+  const result = await recoverStripeProviderRefIfOrphan({
+    checkout: checkout(), session: session(), ...persistence,
+  });
+  assert.equal(result, null);
+  assert.equal(persistence.state.providerRef, null);
+  assert.equal(persistence.calls.length, 1);
 });
 
 test("is idempotent when checkout already points to the same session", async () => {
-  const persistence = mockPersistence();
+  const current = checkout({ providerRef: "cs_test_123" });
+  const persistence = mockPersistence(current);
   const result = await recoverStripeProviderRefIfOrphan({
-    checkout: checkout({ providerRef: "cs_test_123" }),
+    checkout: current,
     session: session(),
     ...persistence,
   });
