@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import { isValidStripePaidSession, fulfillPaidCheckout } from "@/lib/payment-fulfillment";
+import { recoverStripeProviderRefIfOrphan } from "@/lib/stripe-orphan-session-recovery.mjs";
 import { paymentErrorPayload } from "@/lib/payment-error.mjs";
 
 export async function POST(request: Request) {
@@ -62,37 +63,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Checkout não encontrado." }, { status: 404 });
     }
 
-    if (checkout.provider !== "STRIPE" || session.mode !== "payment" || session.metadata?.checkoutId !== checkout.id) {
+    if (
+      checkout.provider !== "STRIPE" ||
+      session.mode !== "payment" ||
+      session.metadata?.checkoutId !== checkout.id
+    ) {
       return NextResponse.json({ error: "Sessão Stripe não corresponde ao checkout." }, { status: 409 });
     }
 
-    // Recovery path for a provider session created successfully while the local
-    // providerRef write failed. The signed webhook's checkoutId metadata is the
-    // lookup key; bind only an untouched pending checkout after amount/currency
-    // checks, using a conditional write to prevent races or reassignment.
+    // Recovery is isolated and behavior-tested. The signed event has already been
+    // verified; this helper only binds an untouched pending checkout after exact
+    // amount/currency checks and verifies the conditional update by refetching.
     if (checkout.providerRef !== session.id) {
-      const canRecoverProviderRef = checkout.status === "PENDING"
-        && checkout.providerRef === null
-        && session.amount_total === checkout.amountCents
-        && String(session.currency || "").toUpperCase() === checkout.currency.toUpperCase();
-      if (canRecoverProviderRef) {
-        await prisma.checkout.updateMany({
-          where: {
-            id: checkout.id,
-            provider: "STRIPE",
-            status: "PENDING",
-            providerRef: null,
-          },
-          data: { providerRef: session.id },
-        });
-      }
-      checkout = await prisma.checkout.findUnique({
-        where: { id: checkout.id },
-        include: { items: true },
+      const recovered = await recoverStripeProviderRefIfOrphan({
+        checkout,
+        session,
+        updateMany: (args) => prisma.checkout.updateMany(args),
+        findCheckout: (id) => prisma.checkout.findUnique({
+          where: { id },
+          include: { items: true },
+        }),
       });
-      if (!checkout || checkout.providerRef !== session.id) {
+      if (!recovered) {
         return NextResponse.json({ error: "Sessão Stripe não corresponde ao checkout." }, { status: 409 });
       }
+      checkout = recovered;
     }
 
     if (event.type === "checkout.session.async_payment_failed") {
