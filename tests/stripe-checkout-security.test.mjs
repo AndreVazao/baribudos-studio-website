@@ -36,9 +36,12 @@ test("Stripe checkout expires sessions that cannot be persisted and keeps webhoo
 
 test("Stripe webhook delegates orphan binding to the behavior-tested recovery helper", async () => {
   const route = await readFile(new URL("../src/app/api/webhook/stripe/route.ts", import.meta.url), "utf8");
+  const handler = await readFile(new URL("../src/lib/stripe-webhook-handler.mjs", import.meta.url), "utf8");
   assert.ok(route.includes("recoverStripeProviderRefIfOrphan"));
-  assert.ok(route.includes("updateMany: (args) => prisma.checkout.updateMany(args)"));
-  assert.ok(route.includes("if (!recovered)"));
-  assert.ok(route.includes("session.payment_status !== \"paid\""));
-  assert.ok(route.includes("fulfillPaidCheckout"));
+  assert.ok(route.includes("handleStripeWebhook("));
+  assert.ok(handler.includes("recoverStripeProviderRefIfOrphan({"));
+  assert.ok(handler.includes("updateMany: (args) => prisma.checkout.updateMany(args)"));
+  assert.ok(handler.includes("if (!recovered)"));
+  assert.ok(handler.includes('session.payment_status !== "paid"'));
+  assert.ok(handler.includes("fulfillPaidCheckout"));
 });
