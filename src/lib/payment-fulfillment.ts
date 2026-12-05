@@ -1,12 +1,78 @@
 import { Prisma } from "@prisma/client";
 
-export function isValidPayPalCapture(capture: unknown, expected: { orderId: string; checkoutId: string; amountCents: number; currency: string }): boolean {
+type PayPalCaptureAmount = {
+  currency_code?: unknown;
+  value?: unknown;
+};
+
+type PayPalOrderCapture = {
+  status?: unknown;
+  amount?: PayPalCaptureAmount;
+};
+
+type PayPalPurchaseUnit = {
+  custom_id?: unknown;
+  payments?: {
+    captures?: PayPalOrderCapture[];
+  };
+};
+
+function parsePayPalAmountToCents(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\d+(?:\.\d{1,2})?$/.test(value)) {
+    return null;
+  }
+
+  const [whole, fraction = ""] = value.split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+export function isValidPayPalCapture(
+  capture: unknown,
+  expected: { orderId: string; checkoutId: string; amountCents: number; currency: string },
+): boolean {
   if (!capture || typeof capture !== "object") return false;
-  const value = capture as { id?: unknown; status?: unknown; purchase_units?: Array<{ custom_id?: unknown; payments?: { captures?: Array<{ status?: unknown; amount?: { currency_code?: unknown; value?: unknown } }> } }> };
+  if (!Number.isSafeInteger(expected.amountCents) || expected.amountCents <= 0) return false;
+  if (!/^[A-Z]{3}$/.test(expected.currency)) return false;
+
+  const value = capture as {
+    id?: unknown;
+    status?: unknown;
+    purchase_units?: PayPalPurchaseUnit[];
+  };
+
   if (value.id !== expected.orderId || value.status !== "COMPLETED") return false;
-  const unit = value.purchase_units?.find((item) => item.custom_id === expected.checkoutId);
-  const completed = unit?.payments?.captures?.find((item) => item.status === "COMPLETED");
-  return Boolean(completed?.amount && completed.amount.value === (expected.amountCents / 100).toFixed(2) && String(completed.amount.currency_code || "").toUpperCase() === expected.currency.toUpperCase());
+  if (!Array.isArray(value.purchase_units)) return false;
+
+  // A checkout is bound to exactly one PayPal purchase unit. Duplicate custom
+  // IDs are ambiguous and must never be accepted for entitlement fulfillment.
+  const matchingUnits = value.purchase_units.filter(
+    (unit) => unit && unit.custom_id === expected.checkoutId,
+  );
+  if (matchingUnits.length !== 1) return false;
+
+  const captures = matchingUnits[0].payments?.captures;
+  if (!Array.isArray(captures) || captures.length === 0) return false;
+
+  // PayPal permits multiple partial captures. Validate the complete set rather
+  // than accepting one matching capture while overlooking extra captured value.
+  let totalCents = 0;
+  for (const item of captures) {
+    if (!item || item.status !== "COMPLETED" || !item.amount) return false;
+
+    const currency = item.amount.currency_code;
+    if (typeof currency !== "string" || currency.toUpperCase() !== expected.currency) {
+      return false;
+    }
+
+    const amountCents = parsePayPalAmountToCents(item.amount.value);
+    if (amountCents === null) return false;
+
+    totalCents += amountCents;
+    if (!Number.isSafeInteger(totalCents) || totalCents > expected.amountCents) return false;
+  }
+
+  return totalCents === expected.amountCents;
 }
 
 export function isValidStripePaidSession(session: { id?: unknown; mode?: unknown; payment_status?: unknown; amount_total?: unknown; currency?: unknown; metadata?: Record<string, unknown> | null }, checkout: { id: string; providerRef: string | null; provider: string; amountCents: number; currency: string }): boolean {
