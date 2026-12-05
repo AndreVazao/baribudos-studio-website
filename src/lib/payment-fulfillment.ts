@@ -18,7 +18,7 @@ type PayPalPurchaseUnit = {
 };
 
 function parsePayPalAmountToCents(value: unknown): number | null {
-  if (typeof value !== "string" || !/^\\d+(?:\\.\\d{1,2})?$/.test(value)) {
+  if (typeof value !== "string" || !/^\d+(?:\.\d{1,2})?$/.test(value)) {
     return null;
   }
 
