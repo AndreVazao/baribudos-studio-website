@@ -7,6 +7,11 @@ import { toPriceCents } from "@/lib/publication-price";
 
 export async function syncPublicationToCommerce(input: PublicationIngestInput) {
   const payload = input.payload;
+  // Defense in depth: callers bypassing the HTTP Zod schema must not persist
+  // paid downloads as reusable public URLs in PublicationAsset.
+  if (payload.assets.downloadable_files?.length) {
+    throw new Error("paid_media_requires_private_asset_contract");
+  }
   const variantSlug = makeVariantSlug(input);
   const priceCents = toPriceCents(payload.price);
   const productType = inferProductType(payload.formats) as any;
@@ -18,7 +23,6 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
     payload.assets.cover ? { role: "COVER", fileUrl: payload.assets.cover } : null,
     ...(payload.assets.gallery || []).map((url) => ({ role: "GALLERY", fileUrl: url })),
     ...(payload.assets.sample_pages || []).map((url) => ({ role: "SAMPLE_PAGE", fileUrl: url })),
-    ...(payload.assets.downloadable_files || []).map((url) => ({ role: "DOWNLOADABLE_FILE", fileUrl: url })),
     payload.assets.audiobook_preview
       ? { role: "AUDIOBOOK_PREVIEW", fileUrl: payload.assets.audiobook_preview }
       : null,
