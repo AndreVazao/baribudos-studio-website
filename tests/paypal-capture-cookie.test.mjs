@@ -49,7 +49,7 @@ test("expired capability cookie preserves security attributes and expires immedi
   });
 });
 
-test("Next.js create and capture adapters use the shared cookie policy", async () => {
+test("Next.js capture adapter uses shared cookie policy while checkout creation issues no guest capability", async () => {
   const createRoute = await readFile(
     new URL("../src/app/api/checkout/paypal/create-order/route.ts", import.meta.url),
     "utf8",
@@ -59,9 +59,9 @@ test("Next.js create and capture adapters use the shared cookie policy", async (
     "utf8",
   );
 
-  assert.ok(createRoute.includes("getPayPalCaptureCookieOptions"));
-  assert.ok(createRoute.includes("response.cookies.set("));
-  assert.ok(createRoute.includes("getPayPalCaptureCookieName(orderId)"));
+  assert.ok(createRoute.includes("authentication_required"));
+  assert.equal(createRoute.includes("getPayPalCaptureCookieOptions"), false);
+  assert.equal(createRoute.includes("response.cookies.set("), false);
   assert.ok(captureRoute.includes("getExpiredPayPalCaptureCookieOptions"));
   assert.ok(captureRoute.includes("response.cookies.set("));
   assert.ok(captureRoute.includes("getPayPalCaptureCookieName(result.orderId)"));
