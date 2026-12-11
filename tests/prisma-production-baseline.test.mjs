@@ -62,6 +62,7 @@ test("later migrations add exactly the production objects found missing", () => 
   assert.match(lease, /Checkout_status_captureLeaseExpiresAt_idx/)
   assert.match(guest, /ALTER TABLE "User"/)
   assert.match(guest, /ADD COLUMN "isGuestAccount" BOOLEAN NOT NULL DEFAULT false/)
+  assert.match(guest, /UPDATE "User"[\s\S]*"passwordHash" = 'TEMP_EXTERNAL_CHECKOUT_ONLY'/)
 
   const names = [
     baselineName,
