@@ -34,7 +34,9 @@ export const websitePayloadSchema = z.object({
     sample_pages: z.array(publicAssetUrlSchema).optional().default([]),
     audiobook_preview: publicAssetUrlSchema.optional().nullable(),
     video_trailer: publicAssetUrlSchema.optional().nullable(),
-    downloadable_files: z.array(publicAssetUrlSchema).optional().default([]),
+    // Paid files must never enter the public-URL asset channel. Until the private
+    // asset reference contract is implemented, reject non-empty download lists.
+    downloadable_files: z.array(publicAssetUrlSchema).max(0, "paid_media_requires_private_asset_contract").optional().default([]),
   }),
   seo: z.object({
     title: z.string(),
