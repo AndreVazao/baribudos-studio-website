@@ -2,12 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createPayPalOrder } from "@/lib/paypal";
 import { getCurrentUser } from "@/lib/auth-session";
-import {
-  createPayPalCaptureCapability,
-  getPayPalCaptureCookieName,
-  isSameOriginPayPalCaptureRequest,
-} from "@/lib/paypal-capture-capability.mjs";
-import { getPayPalCaptureCookieOptions } from "@/lib/paypal-capture-cookie.mjs";
+import { isSameOriginPayPalCaptureRequest } from "@/lib/paypal-capture-capability.mjs";
 import { paymentErrorPayload } from "@/lib/payment-error.mjs";
 
 export async function POST(request: Request) {
@@ -27,9 +22,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Pedido inválido." }, { status: 400 });
   }
 
-  const input = body as { productId?: unknown; email?: unknown };
+  const input = body as { productId?: unknown };
   const productId = typeof input.productId === "string" ? input.productId.trim() : "";
-  const email = input.email;
 
   if (!productId) {
     return NextResponse.json(
@@ -41,14 +35,10 @@ export async function POST(request: Request) {
   let createdCheckoutId: string | null = null;
   try {
     const currentUser = await getCurrentUser();
-    const normalizedEmail = currentUser?.email || String(email || "").toLowerCase().trim();
-
-    if (!normalizedEmail) {
-      return NextResponse.json(
-        { error: "Sessão ou email obrigatório." },
-        { status: 400 }
-      );
+    if (!currentUser?.id || !currentUser.email) {
+      return NextResponse.json({ error: "authentication_required" }, { status: 401 });
     }
+    const normalizedEmail = currentUser.email.toLowerCase().trim();
 
     const product = await prisma.product.findUnique({
       where: { id: productId },
@@ -58,21 +48,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Produto indisponível." }, { status: 404 });
     }
 
-    const user = currentUser
-      ? currentUser
-      : await prisma.user.upsert({
-          where: { email: normalizedEmail },
-          update: {},
-          create: {
-            email: normalizedEmail,
-            passwordHash: "TEMP_EXTERNAL_CHECKOUT_ONLY",
-            role: "CUSTOMER",
-          },
-        });
-
     const checkout = await prisma.checkout.create({
       data: {
-        userId: user.id,
+        userId: currentUser.id,
         provider: "PAYPAL",
         amountCents: product.priceCents,
         currency: product.currency,
@@ -122,20 +100,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Guest checkout receives a checkout-specific HttpOnly cookie. The raw
-    // capability is never persisted or returned in the JSON response.
-    const guestCapability = currentUser ? null : createPayPalCaptureCapability();
-
     await prisma.checkout.update({
       where: { id: checkout.id },
       data: {
         providerRef: orderId,
-        ...(guestCapability
-          ? {
-              captureCapabilityHash: guestCapability.tokenHash,
-              captureCapabilityExpiresAt: guestCapability.expiresAt,
-            }
-          : {}),
+
       },
     });
 
@@ -143,14 +112,6 @@ export async function POST(request: Request) {
       ok: true,
       approveUrl,
     });
-
-    if (guestCapability) {
-      response.cookies.set(
-        getPayPalCaptureCookieName(orderId),
-        guestCapability.token,
-        getPayPalCaptureCookieOptions(process.env.NODE_ENV === "production"),
-      );
-    }
 
     return response;
   } catch {
