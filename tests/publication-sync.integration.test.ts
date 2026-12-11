@@ -252,3 +252,26 @@ test("concurrent PostgreSQL deliveries never leave an older frozen version on to
     where: { publicationVariantId: older.variant_id },
   }), 1);
 });
+
+
+test("paid downloads are rejected before they can be stored as public asset URLs", async () => {
+  const input = makeInput();
+  input.payload.assets.downloadable_files = [
+    "https://assets.example.com/private-paid-ebook.epub",
+  ];
+
+  await assert.rejects(
+    syncPublicationToCommerce(input as never),
+    /paid_media_requires_private_asset_contract/,
+  );
+
+  assert.equal(await prisma.publication.count({
+    where: { publicationId: input.publication_id },
+  }), 0);
+  assert.equal(await prisma.publicationVariant.count({
+    where: { variantId: input.variant_id },
+  }), 0);
+  assert.equal(await prisma.publicationAsset.count({
+    where: { variantIdRef: input.variant_id },
+  }), 0);
+});
