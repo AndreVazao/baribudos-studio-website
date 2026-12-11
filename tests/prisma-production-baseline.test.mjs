@@ -48,6 +48,7 @@ test("later migrations add exactly the production objects found missing", () => 
   const capability = migration("20261120_paypal_capture_capability")
   const productUnique = migration("20261125103600_product_publication_variant_unique")
   const lease = migration("20261126064000_paypal_capture_lease")
+  const guest = migration("20261211094500_user_guest_account_marker")
 
   assert.match(saga, /CREATE TABLE IF NOT EXISTS "SagaVisualSet"/)
   assert.match(sagaRls, /ALTER TABLE "SagaVisualSet" ENABLE ROW LEVEL SECURITY/)
@@ -59,6 +60,8 @@ test("later migrations add exactly the production objects found missing", () => 
   assert.match(lease, /captureLeaseId/)
   assert.match(lease, /captureLeaseExpiresAt/)
   assert.match(lease, /Checkout_status_captureLeaseExpiresAt_idx/)
+  assert.match(guest, /ALTER TABLE "User"/)
+  assert.match(guest, /ADD COLUMN "isGuestAccount" BOOLEAN NOT NULL DEFAULT false/)
 
   const names = [
     baselineName,
@@ -66,7 +69,8 @@ test("later migrations add exactly the production objects found missing", () => 
     "20260331120000_saga_visual_set_rls",
     "20261120_paypal_capture_capability",
     "20261125103600_product_publication_variant_unique",
-    "20261126064000_paypal_capture_lease"
+    "20261126064000_paypal_capture_lease",
+    "20261211094500_user_guest_account_marker"
   ]
   assert.deepEqual(names, [...names].sort())
 })
