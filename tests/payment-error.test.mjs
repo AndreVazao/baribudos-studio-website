@@ -39,7 +39,6 @@ test("payment route handlers do not serialize raw exception messages", async () 
   const routePaths = [
     "../src/app/api/checkout/stripe/route.ts",
     "../src/app/api/checkout/paypal/create-order/route.ts",
-    "../src/app/api/webhook/stripe/route.ts",
   ];
 
   for (const path of routePaths) {
@@ -47,6 +46,19 @@ test("payment route handlers do not serialize raw exception messages", async () 
     assert.match(source, /paymentErrorPayload\(/, path);
     assert.doesNotMatch(source, /error:\s*error\.message/, path);
   }
+
+  const stripeRoute = await readFile(
+    new URL("../src/app/api/webhook/stripe/route.ts", import.meta.url),
+    "utf8"
+  );
+  const stripeHandler = await readFile(
+    new URL("../src/lib/stripe-webhook-handler.mjs", import.meta.url),
+    "utf8"
+  );
+  assert.match(stripeRoute, /paymentErrorPayload,/);
+  assert.match(stripeRoute, /handleStripeWebhook\(/);
+  assert.match(stripeHandler, /paymentErrorPayload\(/);
+  assert.doesNotMatch(stripeHandler, /error:\s*error\.message/);
 
   const captureRoute = await readFile(
     new URL("../src/app/api/checkout/paypal/capture-order/route.ts", import.meta.url),
@@ -62,7 +74,10 @@ test("payment route handlers do not serialize raw exception messages", async () 
 });
 
 test("Stripe webhook configuration failure remains retryable while bad signatures are rejected", async () => {
-  const source = await readFile(new URL("../src/app/api/webhook/stripe/route.ts", import.meta.url), "utf8");
+  const source = await readFile(
+    new URL("../src/lib/stripe-webhook-handler.mjs", import.meta.url),
+    "utf8"
+  );
   assert.match(source, /webhook_configuration_error[\s\S]*status:\s*500/);
   assert.match(source, /invalid_webhook_signature[\s\S]*status:\s*400/);
 });

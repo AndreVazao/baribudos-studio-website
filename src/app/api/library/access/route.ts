@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildLibraryToken } from "@/lib/library";
+import { getCurrentUser } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -11,6 +12,13 @@ export async function POST(request: Request) {
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
+    const currentUser = await getCurrentUser();
+    if (!currentUser?.id || !currentUser.email) {
+      return NextResponse.json({ error: "authentication_required" }, { status: 401 });
+    }
+    if (currentUser.email.toLowerCase().trim() !== normalizedEmail) {
+      return NextResponse.json({ error: "library_access_forbidden" }, { status: 403 });
+    }
 
     const customer = await prisma.user.findUnique({
       where: { email: normalizedEmail },
