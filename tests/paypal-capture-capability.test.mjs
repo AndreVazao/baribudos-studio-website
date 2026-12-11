@@ -155,7 +155,7 @@ test("capture POST accepts only an exact same-origin Origin header", () => {
   assert.equal(isSameOriginPayPalCaptureRequest("null", "https://shop.example/api/capture"), false);
 });
 
-test("PayPal routes enforce the owner-or-capability contract and never return the raw capability", async () => {
+test("PayPal checkout creation requires a session; capture retains owner-or-capability for legacy checkouts", async () => {
   const createRoute = await readFile(new URL("../src/app/api/checkout/paypal/create-order/route.ts", import.meta.url), "utf8");
   const captureRoute = await readFile(new URL("../src/app/api/checkout/paypal/capture-order/route.ts", import.meta.url), "utf8");
   const captureHandler = await readFile(new URL("../src/lib/paypal-capture-handler.ts", import.meta.url), "utf8");
@@ -166,8 +166,11 @@ test("PayPal routes enforce the owner-or-capability contract and never return th
   assert.ok(createOriginGate < bodyParse, "Origin must be checked before parsing or acting on checkout input");
   assert.ok(createRoute.includes('status: 403'));
 
-  assert.ok(createRoute.includes("captureCapabilityHash: guestCapability.tokenHash"));
-  assert.ok(createRoute.includes("getPayPalCaptureCookieOptions("));
+  assert.ok(createRoute.includes("authentication_required"));
+  assert.ok(createRoute.includes("if (!currentUser?.id || !currentUser.email)"));
+  assert.equal(createRoute.includes("createPayPalCaptureCapability"), false);
+  assert.equal(createRoute.includes("captureCapabilityHash: guestCapability.tokenHash"), false);
+  assert.equal(createRoute.includes("getPayPalCaptureCookieOptions("), false);
   assert.deepEqual(getPayPalCaptureCookieOptions(true), {
     httpOnly: true,
     secure: true,
