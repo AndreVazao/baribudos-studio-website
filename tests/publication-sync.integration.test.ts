@@ -256,9 +256,9 @@ test("concurrent PostgreSQL deliveries never leave an older frozen version on to
 
 test("paid downloads are rejected before they can be stored as public asset URLs", async () => {
   const input = makeInput();
-  input.payload.assets.downloadable_files = [
-    "https://assets.example.com/private-paid-ebook.epub",
-  ];
+  Object.assign(input.payload.assets, {
+    downloadable_files: ["https://assets.example.com/private-paid-ebook.epub"],
+  });
 
   await assert.rejects(
     syncPublicationToCommerce(input as never),
