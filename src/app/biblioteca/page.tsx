@@ -34,8 +34,10 @@ export default async function BibliotecaPage() {
 
       <div className="grid">
         {fullUser?.library.map((entry) => {
-          const files = entry.product.variant.assets.filter(
-            (a) => a.role === "DOWNLOADABLE_FILE"
+          // Never render stored legacy fileUrl values directly: they may be
+          // public/reusable URLs and are not an entitlement-checked delivery route.
+          const hasFiles = entry.product.variant.assets.some(
+            (asset) => asset.role === "DOWNLOADABLE_FILE"
           );
 
           return (
@@ -43,15 +45,13 @@ export default async function BibliotecaPage() {
               <h3>{entry.product.title}</h3>
               <p className="muted">{entry.product.type}</p>
 
-              {files.length === 0 ? <p className="muted">Sem ficheiros disponíveis.</p> : null}
-
-              {files.map((file) => (
-                <p key={file.id}>
-                  <a href={file.fileUrl} target="_blank">
-                    Download ficheiro
-                  </a>
+              {hasFiles ? (
+                <p className="muted" role="status">
+                  A entrega privada deste conteúdo está temporariamente indisponível. Os ficheiros não serão disponibilizados através de links públicos.
                 </p>
-              ))}
+              ) : (
+                <p className="muted">Sem ficheiros disponíveis.</p>
+              )}
             </article>
           );
         })}
