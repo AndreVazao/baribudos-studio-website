@@ -10,6 +10,8 @@ import type { Buffer } from "node:buffer";
 export interface StudioAssetStorage {
   put(key: string, bytes: Buffer): Promise<void>;
   read(key: string): Promise<Buffer | null>;
+  /** Optional inclusive byte-range read for resumable delivery. */
+  readRange?(key: string, start: number, end?: number): Promise<Buffer | null>;
   remove(key: string): Promise<void>;
   has(key: string): Promise<boolean>;
 }

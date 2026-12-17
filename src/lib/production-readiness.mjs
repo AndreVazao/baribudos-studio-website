@@ -1,4 +1,4 @@
-export const DURABLE_STORAGE_ADAPTER_IMPLEMENTED = false;
+export const DURABLE_STORAGE_ADAPTER_IMPLEMENTED = true;
 
 const REQUIRED_ENV = [
   "DATABASE_URL",
@@ -32,7 +32,7 @@ const SECRET_ENV = [
 function isPlaceholder(value) {
   const normalized = String(value || "").trim().toLowerCase();
   return !normalized
-    || /(?:replace_with|trocar|placeholder|example|changeme|your[_ -]?|^x{3,}$|^<.*>$)/i.test(normalized);
+    || /(?:replace[-_]with|trocar|placeholder|example|changeme|your[_ -]?|^x{3,}$|^<.*>$)/i.test(normalized);
 }
 
 function isDatabaseUrlPlaceholder(value) {
@@ -106,6 +106,38 @@ export function evaluateProductionReadiness(env = process.env, options = {}) {
     add(issues, "durable_storage_adapter_not_implemented", [
       "StudioAssetStorage implementation and runtime registration",
     ]);
+  }
+
+  const s3StorageEnv = [
+    "STUDIO_ASSET_S3_ENDPOINT",
+    "STUDIO_ASSET_S3_BUCKET",
+    "STUDIO_ASSET_S3_REGION",
+    "STUDIO_ASSET_S3_ACCESS_KEY_ID",
+    "STUDIO_ASSET_S3_SECRET_ACCESS_KEY",
+  ];
+  const missingS3Storage = s3StorageEnv.filter((key) => isPlaceholder(env[key]));
+  if (missingS3Storage.length) {
+    add(issues, "s3_compatible_storage_configuration_missing", missingS3Storage);
+  } else {
+    try {
+      const endpoint = new URL(String(env.STUDIO_ASSET_S3_ENDPOINT));
+      if (endpoint.protocol !== "https:" || !endpoint.hostname || endpoint.username || endpoint.password) {
+        add(issues, "s3_compatible_storage_endpoint_invalid", ["STUDIO_ASSET_S3_ENDPOINT"]);
+      }
+    } catch {
+      add(issues, "s3_compatible_storage_endpoint_invalid", ["STUDIO_ASSET_S3_ENDPOINT"]);
+    }
+    const bucket = String(env.STUDIO_ASSET_S3_BUCKET || "");
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) {
+      add(issues, "s3_compatible_storage_bucket_invalid", ["STUDIO_ASSET_S3_BUCKET"]);
+    }
+    const region = String(env.STUDIO_ASSET_S3_REGION || "");
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(region)) {
+      add(issues, "s3_compatible_storage_region_invalid", ["STUDIO_ASSET_S3_REGION"]);
+    }
+    // Configuration is not proof of provider compatibility, credentials, durability or privacy.
+    // Keep this explicit blocker until a separately approved live verification is recorded.
+    add(issues, "s3_compatible_storage_provider_verification_required", []);
   }
 
   return {
