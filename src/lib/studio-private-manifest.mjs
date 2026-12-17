@@ -4,6 +4,12 @@ function digestMatches(bytes, expected) {
   const wanted = Buffer.from(expected, "hex");
   return wanted.length === actual.length && timingSafeEqual(wanted, actual);
 }
+const roleMimeAllowlist = {
+  PUBLIC_COVER: new Set(["image/jpeg", "image/png", "image/webp"]),
+  PAID_EBOOK: new Set(["application/epub+zip"]),
+  PAID_AUDIOBOOK: new Set(["audio/mpeg", "audio/wav"]),
+  PAID_VIDEO: new Set(["video/mp4"]),
+};
 function signatureMatches(bytes, mime) {
   if (mime === "image/jpeg") return bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
   if (mime === "image/png") return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
@@ -21,6 +27,7 @@ export async function verifyAndStagePrivateAssets(manifest, variantId, storage) 
   for (const asset of manifest) {
     if (!asset || typeof asset.asset_id !== "string" || ids.has(asset.asset_id)) throw new Error("private_asset_manifest_duplicate_or_invalid_id");
     ids.add(asset.asset_id);
+    if (!roleMimeAllowlist[asset.role]?.has(asset.content_type)) throw new Error(`private_asset_role_content_type_mismatch:${asset.asset_id}`);
     const bytes = await storage.read(`incoming/${asset.asset_id}`);
     if (!bytes) throw new Error(`private_asset_missing:${asset.asset_id}`);
     if (bytes.length !== asset.size || !digestMatches(bytes, asset.sha256)) throw new Error(`private_asset_integrity_mismatch:${asset.asset_id}`);
