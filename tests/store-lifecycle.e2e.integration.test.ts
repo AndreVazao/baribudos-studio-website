@@ -10,6 +10,7 @@ import { processStripeReversal } from "@/lib/payment-reversal";
 import { findPurchasedPrivateAsset, recordPrivateAssetDeliveryAudit } from "@/lib/private-asset-delivery";
 import { handlePrivateAssetDownload } from "@/app/api/library/download/[assetId]/route";
 import { GET as getPublicAsset } from "@/app/api/public/assets/[assetId]/route";
+import { PUT as receiveStudioAsset } from "@/app/api/studio/assets/[assetId]/route";
 
 class IsolatedMemoryAssetStorage {
   readonly objects = new Map<string, Buffer>();
@@ -98,8 +99,23 @@ after(async () => {
 
 test("Studio package -> private ingest -> public catalogue/cover -> paid download -> refund revocation", async () => {
   const envelope = studioDerivedEnvelope();
-  await storage.put(`incoming/${coverId}`, coverBytes);
-  await storage.put(`incoming/${epubId}`, epubBytes);
+  for (const [asset, bytes] of [[manifest[0], coverBytes], [manifest[1], epubBytes]] as const) {
+    const upload = await receiveStudioAsset(
+      new Request(`http://localhost/api/studio/assets/${asset.asset_id}`, {
+        method: "PUT",
+        headers: {
+          "x-studio-api-key": studioApiKey,
+          "x-asset-content-type": asset.content_type,
+          "x-asset-size": String(asset.size),
+          "x-asset-sha256": asset.sha256,
+          "content-type": "application/octet-stream",
+        },
+        body: bytes,
+      }),
+      { params: { assetId: asset.asset_id } },
+    );
+    assert.equal(upload.status, 201);
+  }
 
   const ingested = await syncPublicationToCommerce(envelope as never);
   productId = ingested.product.id;
