@@ -200,7 +200,9 @@ model CustomerLibrary {
   id          String   @id @default(cuid())
   userId      String
   productId   String
-  grantedAt   DateTime @default(now())
+  grantedAt   DateTime  @default(now())
+  revokedAt   DateTime?
+  revocationReason String?
 
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -263,6 +265,8 @@ enum CheckoutStatus {
   PAID
   FAILED
   CANCELED
+  REFUNDED
+  REVOKED
 }
 
 enum UserRole {
@@ -270,4 +274,21 @@ enum UserRole {
   ADMIN
   EDITOR
   CUSTOMER
+}
+
+
+model PrivateAssetDeliveryAudit {
+  id          String   @id @default(cuid())
+  userId      String?
+  assetId     String
+  variantId   String?
+  outcome     String
+  reasonCode  String?
+  httpStatus  Int
+  bytesServed Int      @default(0)
+  rangeHeader String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt], map: "idx_PrivateAssetDeliveryAudit_user_created")
+  @@index([assetId, createdAt], map: "idx_PrivateAssetDeliveryAudit_asset_created")
 }
