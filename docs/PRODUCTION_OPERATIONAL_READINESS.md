@@ -74,7 +74,7 @@ npm run check:production-readiness
 
 Exit code 0 means the supplied environment variables pass the implemented syntactic/configuration checks **and** a durable adapter has been explicitly declared available by the application code. Exit code 1 means blocked and prints only missing/invalid variable names or stable issue codes; it never prints values.
 
-At this revision the durable adapter is not implemented, so the check is expected to remain blocked even if all provider variables are populated. Do not set a fake environment variable to bypass this gate. The adapter availability flag is code-controlled, not user-controlled environment input.
+The S3 adapter implementation is now present. The readiness check reports missing S3 settings by variable name and, even when all five required settings are syntactically present, emits `s3_compatible_storage_provider_verification_required`. Therefore configuration alone can never declare production ready. Do not set fake environment values to bypass this gate. The check cannot authenticate with a provider or prove bucket privacy, durability, backups, DNS, TLS or payment configuration.
 
 The check cannot prove vendor account ownership, secret validity with providers, webhook delivery, database connectivity, DNS, TLS, backups or storage durability. Those require separately approved provider-side and end-to-end verification.
 
