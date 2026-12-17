@@ -88,6 +88,7 @@ export class S3CompatibleStudioAssetStorage implements StudioAssetStorage {
       "x-amz-date": now.amz,
     };
     if (this.config.sessionToken) headers["x-amz-security-token"] = this.config.sessionToken;
+    if (method === "PUT") headers["If-None-Match"] = "*";
     if (range) headers.Range = range;
     const canonicalHeaderNames = Object.keys(headers).map((name) => name.toLowerCase()).sort();
     const canonicalHeaders = canonicalHeaderNames
