@@ -30,7 +30,7 @@ const SECRET_ENV = [
 function isPlaceholder(value) {
   const normalized = String(value || "").trim().toLowerCase();
   return !normalized
-    || /(?:replace_with|trocar|placeholder|example|changeme|your[_ -]?|xxx|<.*>)/i.test(normalized);
+    || /(?:replace_with|trocar|placeholder|example|changeme|your[_ -]?|^x{3,}$|^<.*>$)/i.test(normalized);
 }
 
 function add(issues, code, missing = []) {
