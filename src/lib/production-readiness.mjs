@@ -1,4 +1,4 @@
-const REQUIRED_ENV = [
+export const DURABLE_STORAGE_ADAPTER_IMPLEMENTED = false;\n\nconst REQUIRED_ENV = [
   "DATABASE_URL",
   "DIRECT_URL",
   "NEXT_PUBLIC_SITE_URL",
@@ -81,7 +81,7 @@ export function evaluateProductionReadiness(env = process.env, options = {}) {
     add(issues, "paypal_live_mode_required", ["PAYPAL_MODE"]);
   }
 
-  if (options.storageAdapterAvailable !== true) {
+  if ((options.storageAdapterAvailable ?? DURABLE_STORAGE_ADAPTER_IMPLEMENTED) !== true) {
     add(issues, "durable_storage_adapter_not_implemented", [
       "StudioAssetStorage implementation and runtime registration",
     ]);
