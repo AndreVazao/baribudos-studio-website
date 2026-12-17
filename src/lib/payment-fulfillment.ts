@@ -167,7 +167,10 @@ export async function fulfillPaidCheckout(tx: Prisma.TransactionClient, args: { 
   for (const item of checkout.items) {
     await tx.customerLibrary.upsert({
       where: { userId_productId: { userId: checkout.userId, productId: item.productId } },
-      update: {},
+      // A fresh, validated PAID checkout restores a previously revoked
+      // entitlement for the same product. Replays return above and do not
+      // silently resurrect revoked access.
+      update: { revokedAt: null, revocationReason: null },
       create: { userId: checkout.userId, productId: item.productId },
     });
   }

@@ -10,6 +10,16 @@ export default async function BibliotecaPage() {
     where: { id: user.id },
     include: {
       library: {
+        where: {
+          revokedAt: null,
+          product: {
+            checkoutItems: {
+              some: {
+                checkout: { is: { userId: user.id, status: "PAID" } },
+              },
+            },
+          },
+        },
         include: {
           product: {
             include: {
@@ -34,10 +44,11 @@ export default async function BibliotecaPage() {
 
       <div className="grid">
         {fullUser?.library.map((entry) => {
-          // Never render stored legacy fileUrl values directly: they may be
-          // public/reusable URLs and are not an entitlement-checked delivery route.
-          const hasFiles = entry.product.variant.assets.some(
-            (asset) => asset.role === "DOWNLOADABLE_FILE"
+          const privateFiles = entry.product.variant.assets.filter(
+            (asset) =>
+              asset.visibility === "private" &&
+              asset.assetId &&
+              ["PAID_EBOOK", "PAID_AUDIOBOOK", "PAID_VIDEO"].includes(asset.role)
           );
 
           return (
@@ -45,12 +56,18 @@ export default async function BibliotecaPage() {
               <h3>{entry.product.title}</h3>
               <p className="muted">{entry.product.type}</p>
 
-              {hasFiles ? (
-                <p className="muted" role="status">
-                  A entrega privada deste conteúdo está temporariamente indisponível. Os ficheiros não serão disponibilizados através de links públicos.
-                </p>
+              {privateFiles.length > 0 ? (
+                <ul>
+                  {privateFiles.map((asset) => (
+                    <li key={asset.id}>
+                      <a href={`/api/library/download/${encodeURIComponent(asset.assetId!)}`}>
+                        Descarregar {asset.role === "PAID_EBOOK" ? "ebook" : asset.role === "PAID_AUDIOBOOK" ? "audiolivro" : "vídeo"}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               ) : (
-                <p className="muted">Sem ficheiros disponíveis.</p>
+                <p className="muted">Sem ficheiros disponíveis para esta compra.</p>
               )}
             </article>
           );
