@@ -85,7 +85,7 @@ jobs:
         run: npm test
 
       - name: PostgreSQL integration tests
-        run: npx --yes tsx@4.19.2 --test tests/publication-sync.integration.test.ts tests/payment-fulfillment.integration.test.ts tests/private-asset-delivery.integration.test.ts
+        run: npx --yes tsx@4.19.2 --test tests/publication-sync.integration.test.ts tests/payment-fulfillment.integration.test.ts tests/private-asset-delivery.integration.test.ts tests/store-lifecycle.e2e.integration.test.ts
 
       - name: Build
         run: npm run ci:build
