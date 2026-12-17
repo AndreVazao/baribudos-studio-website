@@ -96,3 +96,22 @@ test("preserves valid absolute cover URLs", () => {
     assert.equal(result.data.assets.cover, "https://assets.example.com/cover.png");
   }
 });
+
+
+test("private manifest schema rejects cross-role MIME assignments in both directions", () => {
+  const base = payloadWithCover(undefined);
+  const asset = (role, content_type) => ({
+    asset_id: "asset_test_0001", role, content_type,
+    sha256: "a".repeat(64), size: 8,
+  });
+  for (const bad of [
+    asset("PUBLIC_COVER", "application/epub+zip"),
+    asset("PAID_EBOOK", "image/jpeg"),
+  ]) {
+    const result = websitePayloadSchema.safeParse({
+      ...base, assets: { private_downloads: [bad] },
+    });
+    assert.equal(result.success, false, JSON.stringify(bad));
+    assert.ok(result.error.issues.some(issue => issue.message === "private_asset_role_content_type_mismatch"));
+  }
+});
