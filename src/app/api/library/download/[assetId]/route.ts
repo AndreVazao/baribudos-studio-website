@@ -23,20 +23,34 @@ const extensionByMime: Record<string, string> = {
   "video/mp4": "mp4",
 };
 
-async function audit(event: Parameters<typeof recordPrivateAssetDeliveryAudit>[0]) {
-  // Fail closed: never release paid bytes if the delivery event cannot be recorded.
-  await recordPrivateAssetDeliveryAudit(event);
-}
+type PrivateDownloadDependencies = {
+  getCurrentUser: () => Promise<{ id?: string; isActive?: boolean } | null>;
+  findPurchasedPrivateAsset: typeof findPurchasedPrivateAsset;
+  getStorage: typeof getStudioAssetStorage;
+  recordAudit: typeof recordPrivateAssetDeliveryAudit;
+};
 
-export async function GET(
+const productionDependencies: PrivateDownloadDependencies = {
+  getCurrentUser,
+  findPurchasedPrivateAsset,
+  getStorage: getStudioAssetStorage,
+  recordAudit: recordPrivateAssetDeliveryAudit,
+};
+
+/** Injectable boundary keeps the production route testable without mocking auth globals. */
+export async function handlePrivateAssetDownload(
   request: Request,
-  context: { params: Promise<{ assetId: string }> },
-) {
-  const { assetId } = await context.params;
+  assetId: string,
+  dependencies: PrivateDownloadDependencies = productionDependencies,
+): Promise<Response> {
   const safeAssetId = typeof assetId === "string" && assetId.length <= 128 ? assetId : "invalid";
+  const audit = async (event: Parameters<typeof recordPrivateAssetDeliveryAudit>[0]) => {
+    // Fail closed: never release paid bytes if the delivery event cannot be recorded.
+    await dependencies.recordAudit(event);
+  };
 
   try {
-    const user = await getCurrentUser();
+    const user = await dependencies.getCurrentUser();
     if (!user?.id || !user.isActive) {
       await audit({
         assetId: safeAssetId,
@@ -47,7 +61,7 @@ export async function GET(
       return NextResponse.json({ error: "authentication_required" }, { status: 401 });
     }
 
-    const asset = await findPurchasedPrivateAsset(user.id, assetId);
+    const asset = await dependencies.findPurchasedPrivateAsset(user.id, assetId);
     if (!asset) {
       await audit({
         userId: user.id,
@@ -61,7 +75,7 @@ export async function GET(
 
     let bytes: Buffer | null;
     try {
-      bytes = await getStudioAssetStorage().read(asset.storageKey);
+      bytes = await dependencies.getStorage().read(asset.storageKey);
     } catch {
       await audit({
         userId: user.id,
@@ -151,4 +165,12 @@ export async function GET(
   } catch {
     return NextResponse.json({ error: "download_temporarily_unavailable" }, { status: 503 });
   }
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ assetId: string }> },
+) {
+  const { assetId } = await context.params;
+  return handlePrivateAssetDownload(request, assetId);
 }
