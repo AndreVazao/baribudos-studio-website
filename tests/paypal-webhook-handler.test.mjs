@@ -11,7 +11,7 @@ function signedEvent(eventType = "PAYMENT.CAPTURE.REFUNDED", signatureValid = tr
     event_type: eventType,
     resource: eventType === "CUSTOMER.DISPUTE.CREATED"
       ? { disputed_transactions: [{ seller_transaction_id: "CAPTURE-LOCAL-001" }] }
-      : { id: "CAPTURE-LOCAL-001", amount: { value: "12.99", currency_code: "EUR" } },
+      : { id: "REFUND-LOCAL-001", supplementary_data: { related_ids: { capture_id: "CAPTURE-LOCAL-001" } }, amount: { value: "12.99", currency_code: "EUR" } },
   };
   const rawBody = JSON.stringify(event);
   const digest = createHmac("sha256", localSigningKey).update(rawBody).digest("hex");
