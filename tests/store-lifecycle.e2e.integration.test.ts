@@ -47,7 +47,6 @@ let strangerId = "";
 let ipId = "";
 let checkoutId = "";
 let productId = "";
-let publicationDbId = "";
 
 function studioDerivedEnvelope() {
   const fixture = JSON.parse(readFileSync(new URL("./fixtures/studio-package-website-contract-v1.json", import.meta.url), "utf8"));
@@ -83,9 +82,9 @@ function studioDerivedEnvelope() {
 }
 
 after(async () => {
+  if (refundEventId) await prisma.paymentWebhookEvent.deleteMany({ where: { provider: "STRIPE", eventId: refundEventId } });
   if (checkoutId) await prisma.checkout.deleteMany({ where: { id: checkoutId } });
   if (buyerId || strangerId) await prisma.customerLibrary.deleteMany({ where: { userId: { in: [buyerId, strangerId].filter(Boolean) } } });
-  if (refundEventId) await prisma.paymentWebhookEvent.deleteMany({ where: { provider: "STRIPE", eventId: refundEventId } });
   if (variantId) await prisma.publicationAsset.deleteMany({ where: { variantIdRef: variantId } });
   if (productId) await prisma.product.deleteMany({ where: { id: productId } });
   if (variantId) await prisma.publicationVariant.deleteMany({ where: { variantId } });
@@ -102,7 +101,6 @@ test("Studio package -> private ingest -> public catalogue/cover -> paid downloa
   await storage.put(`incoming/${epubId}`, epubBytes);
 
   const ingested = await syncPublicationToCommerce(envelope as never);
-  publicationDbId = ingested.publication.id;
   productId = ingested.product.id;
   ipId = ingested.ip.id;
 
