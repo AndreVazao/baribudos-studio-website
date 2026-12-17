@@ -27,7 +27,7 @@ test("reports every missing production variable by name without exposing values"
     "DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SITE_URL",
     "STRIPE_WEBHOOK_SECRET", "PAYPAL_WEBHOOK_ID", "AUTH_JWT_SECRET",
   ]) assert.ok(names.includes(key), key);
-  assert.equal(JSON.stringify(result).includes("secret"), false);
+  assert.equal(JSON.stringify(result).includes(completeEnv.AUTH_JWT_SECRET), false);
 });
 
 test("valid provider settings remain blocked until a durable storage adapter is implemented", () => {
