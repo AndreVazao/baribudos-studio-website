@@ -11,6 +11,7 @@ export async function PUT(
   context: { params: { assetId: string } },
 ) {
   try {
+    assertStudioApiKey(request);
     const result = await receiveStudioAsset(
       request,
       getStudioAssetStorage(),
