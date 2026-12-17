@@ -25,7 +25,9 @@ export default async function ProductDetailPage({
   }
 
   const payload = product.variant.payloadJson as any;
-  const publicAssets = product.variant.assets.filter((asset) => asset.visibility === "public" && typeof asset.fileUrl === "string");
+  const publicAssets = product.variant.assets
+    .filter((asset) => asset.visibility === "public" && asset.fileUrl !== null)
+    .map((asset) => ({ ...asset, fileUrl: asset.fileUrl ?? undefined }));
   const cover = publicAssets.find((a) => a.role === "COVER");
   const preview = publicAssets.find((a) => a.role === "AUDIOBOOK_PREVIEW");
   const trailer = publicAssets.find((a) => a.role === "VIDEO_TRAILER");
