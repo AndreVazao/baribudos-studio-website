@@ -1,0 +1,1 @@
+export function verifyAndStagePrivateAssets(manifest: Array<{asset_id:string;role:string;sha256:string;content_type:string;size:number}>, variantId: string, storage: {read(key:string):Promise<Buffer|null>;put(key:string,bytes:Buffer):Promise<void>}): Promise<Array<{asset_id:string;role:string;sha256:string;content_type:string;size:number;storage_key:string}>>;

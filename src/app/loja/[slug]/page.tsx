@@ -14,7 +14,7 @@ export default async function ProductDetailPage({
     include: {
       variant: {
         include: {
-          assets: true,
+          assets: { where: { visibility: "public" } },
         },
       },
     },
@@ -25,9 +25,12 @@ export default async function ProductDetailPage({
   }
 
   const payload = product.variant.payloadJson as any;
-  const cover = product.variant.assets.find((a) => a.role === "COVER");
-  const preview = product.variant.assets.find((a) => a.role === "AUDIOBOOK_PREVIEW");
-  const trailer = product.variant.assets.find((a) => a.role === "VIDEO_TRAILER");
+  const publicAssets = product.variant.assets
+    .filter((asset) => asset.visibility === "public" && asset.fileUrl !== null)
+    .map((asset) => ({ ...asset, fileUrl: asset.fileUrl ?? undefined }));
+  const cover = publicAssets.find((a) => a.role === "COVER");
+  const preview = publicAssets.find((a) => a.role === "AUDIOBOOK_PREVIEW");
+  const trailer = publicAssets.find((a) => a.role === "VIDEO_TRAILER");
   const highlights = [
     payload.language ? `Idioma: ${payload.language}` : null,
     Array.isArray(payload.formats) && payload.formats.length ? `Formatos: ${payload.formats.join(", ")}` : null,

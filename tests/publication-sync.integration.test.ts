@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { prisma } from "@/lib/prisma";
 import { syncPublicationToCommerce } from "@/lib/sync-commerce";
+import { configureStudioAssetStorage } from "@/lib/studio-asset-storage-provider";
 
 const cases: Array<{ publicationId: string; variantId: string; ipSlug: string }> = [];
+class MemoryAssetStorage {
+  objects = new Map<string, Buffer>();
+  async put(key: string, bytes: Buffer) { this.objects.set(key, Buffer.from(bytes)); }
+  async read(key: string) { return this.objects.get(key) ?? null; }
+  async remove(key: string) { this.objects.delete(key); }
+  async has(key: string) { return this.objects.has(key); }
+}
+const assetStorage = new MemoryAssetStorage();
+configureStudioAssetStorage(assetStorage);
+function makePrivateAsset(assetId: string, bytes: Buffer, role = "PAID_EBOOK", contentType = "application/epub+zip") {
+  return { asset_id: assetId, role, content_type: contentType, size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex") };
+}
 
 function makeInput(options: {
   title?: string;
@@ -83,6 +97,93 @@ async function cleanupCase(item: { publicationId: string; variantId: string; ipS
   await prisma.series.deleteMany({ where: { slug: { startsWith: item.ipSlug } } });
   await prisma.intellectualProperty.deleteMany({ where: { slug: item.ipSlug } });
 }
+
+test("two variants sharing identical cover and EPUB bytes publish independently", async () => {
+  const first = makeInput();
+  const secondVariantId = `${first.variant_id}:variant-b`;
+  const secondPublicationId = `${first.publication_id}:variant-b`;
+  const secondIpSlug = `integration-variant-b-${randomUUID()}`;
+  cases.push({
+    publicationId: secondPublicationId,
+    variantId: secondVariantId,
+    ipSlug: secondIpSlug,
+  });
+  const second = {
+    ...first,
+    publication_id: secondPublicationId,
+    variant_id: secondVariantId,
+    payload: {
+      ...first.payload,
+      language: "en",
+      ip_slug: secondIpSlug,
+      project_slug: `project-variant-b-${randomUUID()}`,
+      title: "Shared assets, second variant",
+      seo: { ...first.payload.seo, title: "Shared assets, second variant" },
+    },
+  };
+
+  const coverBytes = Buffer.from([255, 216, 255, 0, 1, 2]);
+  const epubBytes = Buffer.from([80, 75, 3, 4, 98, 111, 111, 107]);
+  const makeVariantAssetId = (variantId: string, role: string, language: string, bytes: Buffer) =>
+    createHash("sha256")
+      .update(`${first.project_id}|${variantId}|${role}|${language}|${createHash("sha256").update(bytes).digest("hex")}`)
+      .digest("hex");
+
+  const publishVariant = async (input: typeof first) => {
+    const coverId = makeVariantAssetId(input.variant_id, "PUBLIC_COVER", "", coverBytes);
+    const epubId = makeVariantAssetId(input.variant_id, "PAID_EBOOK", input.payload.language, epubBytes);
+    const manifest = [
+      makePrivateAsset(coverId, coverBytes, "PUBLIC_COVER", "image/jpeg"),
+      makePrivateAsset(epubId, epubBytes, "PAID_EBOOK", "application/epub+zip"),
+    ];
+    await assetStorage.put(`incoming/${coverId}`, coverBytes);
+    await assetStorage.put(`incoming/${epubId}`, epubBytes);
+    const envelope = {
+      ...input,
+      payload: {
+        ...input.payload,
+        assets: {
+          ...input.payload.assets,
+          cover: `/api/public/assets/${coverId}`,
+          gallery: [],
+          private_downloads: manifest,
+        },
+      },
+    };
+    await syncPublicationToCommerce(envelope as never);
+    return { coverId, epubId };
+  };
+
+  const firstIds = await publishVariant(first);
+  const secondIds = await publishVariant(second);
+
+  assert.notEqual(firstIds.coverId, secondIds.coverId);
+  assert.notEqual(firstIds.epubId, secondIds.epubId);
+  for (const [variantId, ids] of [
+    [first.variant_id, firstIds],
+    [second.variant_id, secondIds],
+  ] as const) {
+    const assets = await prisma.publicationAsset.findMany({
+      where: { variantIdRef: variantId },
+    });
+    assert.equal(assets.length, 2);
+    const cover = assets.find(asset => asset.assetId === ids.coverId);
+    const epub = assets.find(asset => asset.assetId === ids.epubId);
+    assert.ok(cover);
+    assert.ok(epub);
+    assert.equal(cover.visibility, "public");
+    assert.equal(cover.fileUrl, `/api/public/assets/${ids.coverId}`);
+    assert.equal(epub.visibility, "private");
+    assert.equal(epub.fileUrl, null);
+  }
+
+  assert.equal(await prisma.product.count({
+    where: { publicationVariantId: first.variant_id },
+  }), 1);
+  assert.equal(await prisma.product.count({
+    where: { publicationVariantId: second.variant_id },
+  }), 1);
+});
 
 after(async () => {
   for (const item of cases) await cleanupCase(item);
@@ -253,6 +354,65 @@ test("concurrent PostgreSQL deliveries never leave an older frozen version on to
   }), 1);
 });
 
+
+test("private paid asset replay remains one row and stores no public URL", async () => {
+  const input: any = makeInput();
+  const bytes = Buffer.from([80, 75, 3, 4, 98, 111, 111, 107]);
+  const assetId = "paid_asset_" + randomUUID().replace(/-/g, "");
+  assetStorage.objects.set("incoming/" + assetId, bytes);
+  input.payload.assets.private_downloads = [makePrivateAsset(assetId, bytes)];
+  const first = await syncPublicationToCommerce(input);
+  const replay = await syncPublicationToCommerce(input);
+  const rows = await prisma.publicationAsset.findMany({ where: { variantIdRef: input.variant_id } });
+  const paid = rows.find((row) => row.visibility === "private");
+  assert.ok(paid);
+  assert.equal(paid.fileUrl, null);
+  assert.match(paid.storageKey || "", /^private\//);
+  assert.equal(rows.length, 3);
+  assert.equal(first.product.id, replay.product.id);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: input.variant_id } }), 1);
+  assert.equal(JSON.stringify(first.variant.payloadJson).includes("private_downloads"), false);
+});
+
+test("missing and changed private manifest objects fail before catalogue visibility", async () => {
+  const missing: any = makeInput();
+  const missingId = "missing_asset_" + randomUUID().replace(/-/g, "");
+  const bytes = Buffer.from([80, 75, 3, 4, 1]);
+  missing.payload.assets.private_downloads = [makePrivateAsset(missingId, bytes)];
+  await assert.rejects(syncPublicationToCommerce(missing), /private_asset_missing/);
+  assert.equal(await prisma.publication.count({ where: { publicationId: missing.publication_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: missing.variant_id } }), 0);
+
+  const altered: any = makeInput();
+  const alteredId = "altered_asset_" + randomUUID().replace(/-/g, "");
+  assetStorage.objects.set("incoming/" + alteredId, Buffer.from("tampered"));
+  altered.payload.assets.private_downloads = [makePrivateAsset(alteredId, bytes)];
+  await assert.rejects(syncPublicationToCommerce(altered), /private_asset_integrity_mismatch/);
+  assert.equal(await prisma.publication.count({ where: { publicationId: altered.publication_id } }), 0);
+  assert.equal(await prisma.publicationVariant.count({ where: { variantId: altered.variant_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: altered.variant_id } }), 0);
+});
+
+test("failed private cover asset insert rolls back every new catalogue row", async () => {
+  const assetId = "cover_asset_" + randomUUID().replace(/-/g, "");
+  const cover = Buffer.from([255, 216, 255, 0]);
+  const seed: any = makeInput();
+  assetStorage.objects.set("incoming/" + assetId, cover);
+  seed.payload.assets.cover = "/api/public/assets/" + assetId;
+  seed.payload.assets.private_downloads = [makePrivateAsset(assetId, cover, "PUBLIC_COVER", "image/jpeg")];
+  await syncPublicationToCommerce(seed);
+
+  const input: any = makeInput();
+  input.payload.assets.cover = "/api/public/assets/" + assetId;
+  input.payload.assets.private_downloads = [makePrivateAsset(assetId, cover, "PUBLIC_COVER", "image/jpeg")];
+  await assert.rejects(syncPublicationToCommerce(input), /Unique constraint failed/);
+
+  assert.equal(await prisma.intellectualProperty.count({ where: { slug: input.payload.ip_slug } }), 0);
+  assert.equal(await prisma.publication.count({ where: { publicationId: input.publication_id } }), 0);
+  assert.equal(await prisma.publicationVariant.count({ where: { variantId: input.variant_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: input.variant_id } }), 0);
+  assert.equal(await prisma.publicationAsset.count({ where: { variantIdRef: input.variant_id } }), 0);
+});
 
 test("paid downloads are rejected before they can be stored as public asset URLs", async () => {
   const input = makeInput();

@@ -101,7 +101,10 @@ model PublicationAsset {
   id           String             @id @default(cuid())
   variantIdRef String
   role         String
-  fileUrl      String
+  fileUrl      String?
+  assetId      String?            @unique
+  storageKey   String?
+  visibility   String             @default("public")
   mimeType     String?
   createdAt    DateTime           @default(now())
 
