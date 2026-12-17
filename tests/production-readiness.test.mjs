@@ -17,6 +17,11 @@ const completeEnv = {
   LIBRARY_TOKEN_SECRET: "library-secret-with-at-least-32-characters",
   AUTH_COOKIE_NAME: "baribudos_session",
   AUTH_JWT_SECRET: "auth-secret-with-at-least-32-characters",
+  STUDIO_ASSET_S3_ENDPOINT: "https://objects.example.test",
+  STUDIO_ASSET_S3_BUCKET: "private-assets",
+  STUDIO_ASSET_S3_REGION: "test-region-1",
+  STUDIO_ASSET_S3_ACCESS_KEY_ID: "test-access-key-not-real",
+  STUDIO_ASSET_S3_SECRET_ACCESS_KEY: "test-secret-key-not-real",
 };
 
 test("reports every missing production variable by name without exposing values", () => {
@@ -34,8 +39,8 @@ test("valid provider settings remain blocked until a durable storage adapter is 
   const result = evaluateProductionReadiness(completeEnv);
   assert.equal(result.ready, false);
   assert.deepEqual(result.issues, [{
-    code: "durable_storage_adapter_not_implemented",
-    missing: ["StudioAssetStorage implementation and runtime registration"],
+    code: "s3_compatible_storage_provider_verification_required",
+    missing: [],
   }]);
 });
 
@@ -113,4 +118,33 @@ test("rejects template markers in either database URL independently", () => {
       key,
     );
   }
+});
+
+test("requires complete S3-compatible storage configuration without exposing values", () => {
+  const result = evaluateProductionReadiness(completeEnv, {
+    storageAdapterAvailable: true,
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.issues.some((issue) =>
+    issue.code === "s3_compatible_storage_provider_verification_required"));
+  assert.equal(JSON.stringify(result).includes(completeEnv.STUDIO_ASSET_S3_SECRET_ACCESS_KEY), false);
+});
+
+test("reports missing S3 settings and rejects insecure storage endpoints", () => {
+  const missing = evaluateProductionReadiness({
+    ...completeEnv,
+    STUDIO_ASSET_S3_SECRET_ACCESS_KEY: undefined,
+  });
+  assert.ok(missing.issues.some((issue) =>
+    issue.code === "s3_compatible_storage_configuration_missing"
+    && issue.missing.includes("STUDIO_ASSET_S3_SECRET_ACCESS_KEY")));
+
+  const insecure = evaluateProductionReadiness({
+    ...completeEnv,
+    STUDIO_ASSET_S3_ENDPOINT: "http://objects.example.test",
+  });
+  assert.ok(insecure.issues.some((issue) =>
+    issue.code === "s3_compatible_storage_endpoint_invalid"));
+  assert.ok(insecure.issues.some((issue) =>
+    issue.code === "s3_compatible_storage_provider_verification_required"));
 });
