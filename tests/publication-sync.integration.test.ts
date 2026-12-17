@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { prisma } from "@/lib/prisma";
 import { syncPublicationToCommerce } from "@/lib/sync-commerce";
+import { configureStudioAssetStorage } from "@/lib/studio-asset-storage-provider";
 
 const cases: Array<{ publicationId: string; variantId: string; ipSlug: string }> = [];
+class MemoryAssetStorage {
+  objects = new Map<string, Buffer>();
+  async put(key: string, bytes: Buffer) { this.objects.set(key, Buffer.from(bytes)); }
+  async read(key: string) { return this.objects.get(key) ?? null; }
+  async remove(key: string) { this.objects.delete(key); }
+  async has(key: string) { return this.objects.has(key); }
+}
+const assetStorage = new MemoryAssetStorage();
+configureStudioAssetStorage(assetStorage);
+function makePrivateAsset(assetId: string, bytes: Buffer, role = "PAID_EBOOK", contentType = "application/epub+zip") {
+  return { asset_id: assetId, role, content_type: contentType, size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex") };
+}
 
 function makeInput(options: {
   title?: string;
@@ -253,6 +267,66 @@ test("concurrent PostgreSQL deliveries never leave an older frozen version on to
   }), 1);
 });
 
+
+test("private paid asset replay remains one row and stores no public URL", async () => {
+  const input: any = makeInput();
+  const bytes = Buffer.from([80, 75, 3, 4, 98, 111, 111, 107]);
+  const assetId = "paid_asset_" + randomUUID().replace(/-/g, "");
+  assetStorage.objects.set("incoming/" + assetId, bytes);
+  input.payload.assets.private_downloads = [makePrivateAsset(assetId, bytes)];
+  const first = await syncPublicationToCommerce(input);
+  const replay = await syncPublicationToCommerce(input);
+  const rows = await prisma.publicationAsset.findMany({ where: { variantIdRef: input.variant_id } });
+  const paid = rows.find((row) => row.visibility === "private");
+  assert.ok(paid);
+  assert.equal(paid.fileUrl, null);
+  assert.match(paid.storageKey || "", /^private\//);
+  assert.equal(rows.length, 3);
+  assert.equal(first.product.id, replay.product.id);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: input.variant_id } }), 1);
+  assert.equal(JSON.stringify(first.variant.payloadJson).includes("private_downloads"), false);
+});
+
+test("missing and changed private manifest objects fail before catalogue visibility", async () => {
+  const missing: any = makeInput();
+  const missingId = "missing_asset_" + randomUUID().replace(/-/g, "");
+  const bytes = Buffer.from([80, 75, 3, 4, 1]);
+  missing.payload.assets.private_downloads = [makePrivateAsset(missingId, bytes)];
+  await assert.rejects(syncPublicationToCommerce(missing), /private_asset_missing/);
+  assert.equal(await prisma.publication.count({ where: { publicationId: missing.publication_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: missing.variant_id } }), 0);
+
+  const altered: any = makeInput();
+  const alteredId = "altered_asset_" + randomUUID().replace(/-/g, "");
+  assetStorage.objects.set("incoming/" + alteredId, Buffer.from("tampered"));
+  altered.payload.assets.private_downloads = [makePrivateAsset(alteredId, bytes)];
+  await assert.rejects(syncPublicationToCommerce(altered), /private_asset_integrity_mismatch/);
+  assert.equal(await prisma.publication.count({ where: { publicationId: altered.publication_id } }), 0);
+  assert.equal(await prisma.publicationVariant.count({ where: { variantId: altered.variant_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: altered.variant_id } }), 0);
+});
+
+test("failed public cover row rolls back publication, variant, product and all asset rows", async () => {
+  const input: any = makeInput();
+  const cover = Buffer.from([255, 216, 255, 0]);
+  const assetId = "cover_asset_" + randomUUID().replace(/-/g, "");
+  assetStorage.objects.set("incoming/" + assetId, cover);
+  input.payload.assets.cover = "/api/public/assets/" + assetId;
+  input.payload.assets.private_downloads = [makePrivateAsset(assetId, cover, "PUBLIC_COVER", "image/jpeg")];
+  await prisma.$executeRawUnsafe("CREATE OR REPLACE FUNCTION baribudos_test_reject_asset_manifest() RETURNS trigger AS $ BEGIN IF NEW.\"assetId\" = '" + assetId + "' THEN RAISE EXCEPTION 'forced_manifest_write_failure'; END IF; RETURN NEW; END; $ LANGUAGE plpgsql");
+  await prisma.$executeRawUnsafe("CREATE TRIGGER baribudos_test_reject_asset_manifest_trigger BEFORE INSERT ON \"PublicationAsset\" FOR EACH ROW EXECUTE FUNCTION baribudos_test_reject_asset_manifest()");
+  try {
+    await assert.rejects(syncPublicationToCommerce(input), /forced_manifest_write_failure/);
+  } finally {
+    await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS baribudos_test_reject_asset_manifest_trigger ON "PublicationAsset"');
+    await prisma.$executeRawUnsafe("DROP FUNCTION IF EXISTS baribudos_test_reject_asset_manifest()");
+  }
+  assert.equal(await prisma.intellectualProperty.count({ where: { slug: input.payload.ip_slug } }), 0);
+  assert.equal(await prisma.publication.count({ where: { publicationId: input.publication_id } }), 0);
+  assert.equal(await prisma.publicationVariant.count({ where: { variantId: input.variant_id } }), 0);
+  assert.equal(await prisma.product.count({ where: { publicationVariantId: input.variant_id } }), 0);
+  assert.equal(await prisma.publicationAsset.count({ where: { variantIdRef: input.variant_id } }), 0);
+});
 
 test("paid downloads are rejected before they can be stored as public asset URLs", async () => {
   const input = makeInput();
