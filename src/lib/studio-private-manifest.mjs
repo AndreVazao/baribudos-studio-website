@@ -10,6 +10,7 @@ function signatureMatches(bytes, mime) {
   if (mime === "image/webp") return bytes.length >= 12 && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP";
   if (mime === "application/epub+zip") return bytes.length >= 4 && bytes[0] === 80 && bytes[1] === 75;
   if (mime === "audio/mpeg") return bytes.length >= 3 && (bytes.subarray(0,3).toString("ascii") === "ID3" || (bytes[0] === 255 && (bytes[1] & 224) === 224));
+  if (mime === "audio/wav") return bytes.length >= 12 && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WAVE";
   if (mime === "video/mp4") return bytes.length >= 12 && bytes.toString("ascii",4,8) === "ftyp";
   return false;
 }

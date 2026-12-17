@@ -6,7 +6,7 @@ const privateAssetSchema = z.object({
   asset_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/),
   role: z.enum(["PUBLIC_COVER", "PAID_EBOOK", "PAID_AUDIOBOOK", "PAID_VIDEO"]),
   sha256: z.string().regex(/^[a-f0-9]{64}$/i),
-  content_type: z.enum(["image/jpeg", "image/png", "image/webp", "application/epub+zip", "audio/mpeg", "video/mp4"]),
+  content_type: z.enum(["image/jpeg", "image/png", "image/webp", "application/epub+zip", "audio/mpeg", "audio/wav", "video/mp4"]),
   size: z.number().int().positive().max(500 * 1024 * 1024),
 }).strict();
 

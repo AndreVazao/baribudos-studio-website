@@ -15,6 +15,7 @@ const MIME_SIGNATURES: Record<string, (bytes: Buffer) => boolean> = {
   "application/epub+zip": (b) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04,
   "application/zip": (b) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04,
   "audio/mpeg": (b) => b.length >= 3 && (b.toString("ascii", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)),
+  "audio/wav": (b) => b.length >= 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WAVE",
   "video/mp4": (b) => b.length >= 12 && b.toString("ascii", 4, 8) === "ftyp",
 };
 
