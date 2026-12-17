@@ -94,7 +94,11 @@ test("ambiguous dispute capture references fail closed", async () => {
   const body = JSON.parse(await h.args.request.text());
   body.resource.disputed_transactions.push({ seller_transaction_id: "CAPTURE-LOCAL-002" });
   const rawBody = JSON.stringify(body);
+  const digest = createHmac("sha256", localSigningKey).update(rawBody).digest("hex");
   h.args.request.text = async () => rawBody;
+  const originalGet = h.args.request.headers.get;
+  h.args.request.headers.get = (name) =>
+    name.toLowerCase() === "paypal-transmission-sig" ? digest : originalGet(name);
   const response = await handlePayPalWebhook(h.args);
   assert.equal(response.status, 409);
   assert.deepEqual(h.calls.reversal, []);
