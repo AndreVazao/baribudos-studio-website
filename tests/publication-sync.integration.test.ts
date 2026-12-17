@@ -306,21 +306,20 @@ test("missing and changed private manifest objects fail before catalogue visibil
   assert.equal(await prisma.product.count({ where: { publicationVariantId: altered.variant_id } }), 0);
 });
 
-test("failed public cover row rolls back publication, variant, product and all asset rows", async () => {
-  const input: any = makeInput();
-  const cover = Buffer.from([255, 216, 255, 0]);
+test("failed private cover asset insert rolls back every new catalogue row", async () => {
   const assetId = "cover_asset_" + randomUUID().replace(/-/g, "");
+  const cover = Buffer.from([255, 216, 255, 0]);
+  const seed: any = makeInput();
   assetStorage.objects.set("incoming/" + assetId, cover);
+  seed.payload.assets.cover = "/api/public/assets/" + assetId;
+  seed.payload.assets.private_downloads = [makePrivateAsset(assetId, cover, "PUBLIC_COVER", "image/jpeg")];
+  await syncPublicationToCommerce(seed);
+
+  const input: any = makeInput();
   input.payload.assets.cover = "/api/public/assets/" + assetId;
   input.payload.assets.private_downloads = [makePrivateAsset(assetId, cover, "PUBLIC_COVER", "image/jpeg")];
-  await prisma.$executeRawUnsafe("CREATE OR REPLACE FUNCTION baribudos_test_reject_asset_manifest() RETURNS trigger AS $ BEGIN IF NEW.\"assetId\" = '" + assetId + "' THEN RAISE EXCEPTION 'forced_manifest_write_failure'; END IF; RETURN NEW; END; $ LANGUAGE plpgsql");
-  await prisma.$executeRawUnsafe("CREATE TRIGGER baribudos_test_reject_asset_manifest_trigger BEFORE INSERT ON \"PublicationAsset\" FOR EACH ROW EXECUTE FUNCTION baribudos_test_reject_asset_manifest()");
-  try {
-    await assert.rejects(syncPublicationToCommerce(input), /forced_manifest_write_failure/);
-  } finally {
-    await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS baribudos_test_reject_asset_manifest_trigger ON "PublicationAsset"');
-    await prisma.$executeRawUnsafe("DROP FUNCTION IF EXISTS baribudos_test_reject_asset_manifest()");
-  }
+  await assert.rejects(syncPublicationToCommerce(input), /Unique constraint failed/);
+
   assert.equal(await prisma.intellectualProperty.count({ where: { slug: input.payload.ip_slug } }), 0);
   assert.equal(await prisma.publication.count({ where: { publicationId: input.publication_id } }), 0);
   assert.equal(await prisma.publicationVariant.count({ where: { variantId: input.variant_id } }), 0);
