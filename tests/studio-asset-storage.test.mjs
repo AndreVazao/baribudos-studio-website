@@ -96,6 +96,10 @@ async function createS3ProtocolDouble() {
       return;
     }
     if (request.method === "PUT") {
+      if (request.headers["if-none-match"] !== "*") {
+        response.writeHead(400).end();
+        return;
+      }
       const chunks = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const bytes = Buffer.concat(chunks);
