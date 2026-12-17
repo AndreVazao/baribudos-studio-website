@@ -7,7 +7,8 @@ import { configureStudioAssetStorage } from "@/lib/studio-asset-storage-provider
 import { syncPublicationToCommerce } from "@/lib/sync-commerce";
 import { fulfillPaidCheckout } from "@/lib/payment-fulfillment";
 import { processStripeReversal } from "@/lib/payment-reversal";
-import { findPurchasedPrivateAsset } from "@/lib/private-asset-delivery";
+import { findPurchasedPrivateAsset, recordPrivateAssetDeliveryAudit } from "@/lib/private-asset-delivery";
+import { handlePrivateAssetDownload } from "@/app/api/library/download/[assetId]/route";
 import { GET as getPublicAsset } from "@/app/api/public/assets/[assetId]/route";
 
 class IsolatedMemoryAssetStorage {
@@ -152,14 +153,30 @@ test("Studio package -> private ingest -> public catalogue/cover -> paid downloa
   }));
   assert.deepEqual(paidResult, { ok: true, alreadyPaid: false });
 
-  const buyerAsset = await findPurchasedPrivateAsset(buyerId, epubId);
-  assert.ok(buyerAsset);
-  assert.equal(await findPurchasedPrivateAsset(strangerId, epubId), null);
-  const downloadedBytes = await storage.read(buyerAsset.storageKey);
-  assert.ok(downloadedBytes);
+  const downloadDependencies = (userId: string) => ({
+    getCurrentUser: async () => ({ id: userId, isActive: true }),
+    findPurchasedPrivateAsset,
+    getStorage: () => storage,
+    recordAudit: recordPrivateAssetDeliveryAudit,
+  });
+  const buyerDownload = await handlePrivateAssetDownload(
+    new Request("http://localhost/api/library/download/" + epubId),
+    epubId,
+    downloadDependencies(buyerId),
+  );
+  assert.equal(buyerDownload.status, 200);
+  assert.match(buyerDownload.headers.get("content-disposition") ?? "", /\.epub"/);
+  const downloadedBytes = Buffer.from(await buyerDownload.arrayBuffer());
   assert.deepEqual(downloadedBytes, epubBytes);
   assert.equal(downloadedBytes.length, manifest[1].size);
   assert.equal(sha256(downloadedBytes), manifest[1].sha256);
+
+  const strangerDownload = await handlePrivateAssetDownload(
+    new Request("http://localhost/api/library/download/" + epubId),
+    epubId,
+    downloadDependencies(strangerId),
+  );
+  assert.equal(strangerDownload.status, 404);
 
   const refund = await processStripeReversal({
     eventId: refundEventId,
@@ -171,4 +188,10 @@ test("Studio package -> private ingest -> public catalogue/cover -> paid downloa
   assert.equal((await prisma.checkout.findUnique({ where: { id: checkoutId } }))?.status, "REFUNDED");
   assert.equal(await findPurchasedPrivateAsset(buyerId, epubId), null);
   assert.equal(await findPurchasedPrivateAsset(strangerId, epubId), null);
+  const refundedDownload = await handlePrivateAssetDownload(
+    new Request("http://localhost/api/library/download/" + epubId),
+    epubId,
+    downloadDependencies(buyerId),
+  );
+  assert.equal(refundedDownload.status, 404);
 });
