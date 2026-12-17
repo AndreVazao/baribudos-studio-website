@@ -10,6 +10,12 @@ import { parseSingleByteRange } from "@/lib/private-asset-range.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const allowedMimeByRole: Record<string, string[]> = {
+  PAID_EBOOK: ["application/epub+zip"],
+  PAID_AUDIOBOOK: ["audio/mpeg", "audio/wav"],
+  PAID_VIDEO: ["video/mp4"],
+};
+
 const extensionByMime: Record<string, string> = {
   "application/epub+zip": "epub",
   "audio/mpeg": "mp3",
@@ -108,7 +114,7 @@ export async function GET(
 
     const body = bytes.subarray(start, end + 1);
     const extension = extensionByMime[asset.mimeType];
-    if (!extension) {
+    if (!extension || !allowedMimeByRole[asset.role]?.includes(asset.mimeType)) {
       await audit({
         userId: user.id,
         assetId,
