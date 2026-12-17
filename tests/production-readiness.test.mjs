@@ -17,7 +17,7 @@ const completeEnv = {
   LIBRARY_TOKEN_SECRET: "library-secret-with-at-least-32-characters",
   AUTH_COOKIE_NAME: "baribudos_session",
   AUTH_JWT_SECRET: "auth-secret-with-at-least-32-characters",
-  STUDIO_ASSET_S3_ENDPOINT: "https://objects.example.test",
+  STUDIO_ASSET_S3_ENDPOINT: "https://objects.invalid.test",
   STUDIO_ASSET_S3_BUCKET: "private-assets",
   STUDIO_ASSET_S3_REGION: "test-region-1",
   STUDIO_ASSET_S3_ACCESS_KEY_ID: "test-access-key-not-real",
@@ -154,7 +154,7 @@ test("reports missing S3 settings and rejects insecure storage endpoints", () =>
 
   const insecure = evaluateProductionReadiness({
     ...completeEnv,
-    STUDIO_ASSET_S3_ENDPOINT: "http://objects.example.test",
+    STUDIO_ASSET_S3_ENDPOINT: "http://objects.invalid.test",
   });
   assert.ok(insecure.issues.some((issue) =>
     issue.code === "s3_compatible_storage_endpoint_invalid"));
