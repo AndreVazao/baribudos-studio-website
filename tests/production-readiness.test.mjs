@@ -3,8 +3,8 @@ import test from "node:test";
 import { evaluateProductionReadiness } from "../src/lib/production-readiness.mjs";
 
 const completeEnv = {
-  DATABASE_URL: "postgresql://db-user:long-placeholder-password@db.example.invalid:5432/store",
-  DIRECT_URL: "postgresql://db-user:long-placeholder-password@db.example.invalid:5432/store",
+  DATABASE_URL: "postgresql://db-user:long-dummy-password@db.invalid.test:5432/store",
+  DIRECT_URL: "postgresql://db-user:long-dummy-password@db.invalid.test:5432/store",
   NEXT_PUBLIC_SITE_URL: "https://baribudos.com",
   STUDIO_PUBLISH_API_KEY: "studio-key-with-at-least-32-characters",
   ADMIN_PANEL_KEY: "admin-key-with-at-least-32-characters",
