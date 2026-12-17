@@ -112,3 +112,67 @@ export async function capturePayPalOrder(orderId: string, requestId?: string) {
   if (!response.ok) throw new Error(await response.text())
   return response.json()
 }
+
+
+export async function getPayPalCapture(captureId: string) {
+  if (!captureId || captureId.length > 128) throw new Error("Invalid PayPal capture ID");
+  const token = await getPayPalAccessToken();
+  const response = await fetch(`${getBaseUrl()}/v2/payments/captures/${encodeURIComponent(captureId)}`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token.access_token}`,
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("PayPal capture lookup failed");
+  return response.json();
+}
+
+export async function verifyPayPalWebhookSignature(args: {
+  headers: {
+    transmissionId: string | null;
+    transmissionTime: string | null;
+    certUrl: string | null;
+    authAlgo: string | null;
+    transmissionSig: string | null;
+  };
+  webhookId: string;
+  event: unknown;
+}): Promise<boolean> {
+  const { headers, webhookId, event } = args;
+  if (
+    !webhookId
+    || !headers.transmissionId
+    || !headers.transmissionTime
+    || !headers.certUrl
+    || !headers.authAlgo
+    || !headers.transmissionSig
+  ) return false;
+
+  try {
+    const token = await getPayPalAccessToken();
+    const response = await fetch(`${getBaseUrl()}/v1/notifications/verify-webhook-signature`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        auth_algo: headers.authAlgo,
+        cert_url: headers.certUrl,
+        transmission_id: headers.transmissionId,
+        transmission_sig: headers.transmissionSig,
+        transmission_time: headers.transmissionTime,
+        webhook_id: webhookId,
+        webhook_event: event,
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const result = await response.json() as { verification_status?: unknown };
+    return result.verification_status === "SUCCESS";
+  } catch {
+    return false;
+  }
+}
