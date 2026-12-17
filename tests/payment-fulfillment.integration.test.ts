@@ -185,7 +185,7 @@ test("signed reversal processing is atomic, replay-idempotent and monotonic unde
     kind: "REFUNDED",
   });
   assert.deepEqual(refund, { ok: true, duplicate: false });
-  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id }))?.status, "REFUNDED");
+  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id } }))?.status, "REFUNDED");
   const revoked = await prisma.customerLibrary.findUnique({ where: { userId_productId: { userId, productId } } });
   assert.ok(revoked?.revokedAt instanceof Date);
   assert.equal(revoked?.revocationReason, "stripe_refund");
@@ -212,5 +212,5 @@ test("signed reversal processing is atomic, replay-idempotent and monotonic unde
     kind: "REVOKED",
   });
   assert.deepEqual(dispute, { ok: true, duplicate: false });
-  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id }))?.status, "REVOKED");
+  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id } }))?.status, "REVOKED");
 });
