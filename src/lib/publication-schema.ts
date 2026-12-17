@@ -4,15 +4,16 @@ import { isPublicHttpsAssetUrl } from "@/lib/publication-asset-url.mjs";
 
 const privateAssetSchema = z.object({
   asset_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/),
-  role: z.enum(["PAID_EBOOK", "PAID_AUDIOBOOK", "PAID_VIDEO"]),
+  role: z.enum(["PUBLIC_COVER", "PAID_EBOOK", "PAID_AUDIOBOOK", "PAID_VIDEO"]),
   sha256: z.string().regex(/^[a-f0-9]{64}$/i),
-  content_type: z.enum(["application/epub+zip", "audio/mpeg", "video/mp4"]),
+  content_type: z.enum(["image/jpeg", "image/png", "image/webp", "application/epub+zip", "audio/mpeg", "video/mp4"]),
   size: z.number().int().positive().max(500 * 1024 * 1024),
 }).strict();
 
-const publicAssetUrlSchema = z.string().url().refine(isPublicHttpsAssetUrl, {
-  message: "asset_url_must_be_public_https_url",
-});
+const publicAssetUrlSchema = z.string().refine((value) => {
+  if (/^\\/api\\/public\\/assets\\/[A-Za-z0-9_-]{8,128}$/.test(value)) return true;
+  try { return isPublicHttpsAssetUrl(new URL(value).toString()); } catch { return false; }
+}, { message: "asset_url_must_be_public_https_or_website_asset_route" });
 
 export const websitePayloadSchema = z.object({
   project_id: z.string(),

@@ -102,6 +102,7 @@ model PublicationAsset {
   variantIdRef String
   role         String
   fileUrl      String?
+  assetId      String?            @unique
   storageKey   String?
   visibility   String             @default("public")
   mimeType     String?

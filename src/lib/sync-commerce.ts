@@ -50,13 +50,15 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
         throw new Error(`private_asset_integrity_mismatch:${asset.asset_id}`);
       }
       const signatureValid =
-        asset.content_type === "application/epub+zip"
-          ? bytes[0] === 0x50 && bytes[1] === 0x4b
-          : asset.content_type === "audio/mpeg"
-            ? bytes.subarray(0, 3).toString("ascii") === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)
-            : bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
+        asset.content_type === "image/jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff :
+        asset.content_type === "image/png" ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) :
+        asset.content_type === "image/webp" ? bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" :
+        asset.content_type === "application/epub+zip" ? bytes[0] === 0x50 && bytes[1] === 0x4b :
+        asset.content_type === "audio/mpeg" ? bytes.subarray(0, 3).toString("ascii") === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) :
+        bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
       if (!signatureValid) throw new Error(`private_asset_type_mismatch:${asset.asset_id}`);
-      const key = `private/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`;
+      const prefix = asset.role === "PUBLIC_COVER" ? "public" : "private";
+      const key = `${prefix}/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`;
       await storage!.put(key, bytes);
       staged.push(key);
     }
@@ -94,11 +96,17 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
       });
       await tx.publicationAsset.deleteMany({ where: { variantIdRef: variant.variantId } });
       if (publicAssets.length) await tx.publicationAsset.createMany({ data: publicAssets.map((asset) => ({ variantIdRef: variant.variantId, role: asset.role, fileUrl: asset.fileUrl, visibility: "public" })) });
-      if (privateAssets.length) await tx.publicationAsset.createMany({ data: privateAssets.map((asset) => ({
-        variantIdRef: variant.variantId, role: asset.role, fileUrl: null,
-        storageKey: `private/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`,
-        mimeType: asset.content_type, visibility: "private",
-      })) });
+      if (privateAssets.length) await tx.publicationAsset.createMany({ data: privateAssets.map((asset) => {
+        const isPublic = asset.role === "PUBLIC_COVER";
+        const prefix = isPublic ? "public" : "private";
+        return {
+          variantIdRef: variant.variantId, role: isPublic ? "COVER" : asset.role,
+          assetId: asset.asset_id,
+          fileUrl: isPublic ? `/api/public/assets/${asset.asset_id}` : null,
+          storageKey: `${prefix}/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`,
+          mimeType: asset.content_type, visibility: isPublic ? "public" : "private",
+        };
+      }) });
       const existingProducts = await tx.product.findMany({ where: { publicationVariantId: variant.variantId }, orderBy: { createdAt: "asc" } });
       const productBySlug = await tx.product.findUnique({ where: { slug: variant.slug } });
       if (productBySlug && productBySlug.publicationVariantId !== variant.variantId) throw new Error("O slug comercial já pertence a outra variante.");
