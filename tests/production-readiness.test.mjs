@@ -96,10 +96,16 @@ test("rejects the literal PostgreSQL template in both database URL fields", () =
   }, { storageAdapterAvailable: true });
 
   assert.equal(result.ready, false);
-  assert.deepEqual(result.issues, [{
-    code: "hosting_environment_variables_missing_or_placeholder",
-    missing: ["DATABASE_URL", "DIRECT_URL"],
-  }]);
+  assert.deepEqual(result.issues, [
+    {
+      code: "hosting_environment_variables_missing_or_placeholder",
+      missing: ["DATABASE_URL", "DIRECT_URL"],
+    },
+    {
+      code: "s3_compatible_storage_provider_verification_required",
+      missing: [],
+    },
+  ]);
   const serialized = JSON.stringify(result);
   assert.equal(serialized.includes("USER"), false);
   assert.equal(serialized.includes("PASSWORD"), false);
