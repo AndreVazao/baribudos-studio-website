@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { Buffer } from "node:buffer";
+import { Buffer } from "node:buffer";
 import { assertStudioAssetStorageKey, type StudioAssetStorage } from "./studio-asset-storage";
 
 /** Filesystem-backed adapter for isolated automated tests only. */
