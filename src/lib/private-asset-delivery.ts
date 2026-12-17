@@ -31,7 +31,7 @@ export async function findPurchasedPrivateAsset(
               libraryEntries: { some: { userId, revokedAt: null } },
               checkoutItems: {
                 some: {
-                  checkout: { userId, status: "PAID" },
+                  checkout: { is: { userId, status: "PAID" } },
                 },
               },
             },
