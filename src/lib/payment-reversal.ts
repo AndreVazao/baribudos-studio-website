@@ -1,15 +1,16 @@
-import type { Prisma } from "@prisma/client";
+import type { CheckoutProvider, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 type ReversalKind = "REFUNDED" | "REVOKED";
 
-export async function processStripeReversal(args: {
+export async function processPaymentReversal(args: {
+  provider: CheckoutProvider;
   eventId: string;
   eventType: string;
   checkoutId: string;
   kind: ReversalKind;
 }): Promise<{ ok: true; duplicate: boolean } | { ok: false; reason: string }> {
-  if (!args.eventId || !args.checkoutId || !["REFUNDED", "REVOKED"].includes(args.kind)) {
+  if (!args.eventId || !args.checkoutId || !args.eventType || !["REFUNDED", "REVOKED"].includes(args.kind)) {
     return { ok: false, reason: "invalid_reversal_event" };
   }
 
@@ -19,7 +20,7 @@ export async function processStripeReversal(args: {
         where: { id: args.checkoutId },
         include: { items: true },
       });
-      if (!checkout || checkout.provider !== "STRIPE") {
+      if (!checkout || checkout.provider !== args.provider) {
         return { ok: false as const, reason: "checkout_not_found" };
       }
       const reversibleStatuses: string[] = ["PAID", "PENDING", "REFUNDED", "REVOKED"];
@@ -29,7 +30,7 @@ export async function processStripeReversal(args: {
 
       await tx.paymentWebhookEvent.create({
         data: {
-          provider: "STRIPE",
+          provider: args.provider,
           eventId: args.eventId,
           eventType: args.eventType,
           checkoutId: checkout.id,
@@ -56,7 +57,7 @@ export async function processStripeReversal(args: {
           },
           data: {
             revokedAt: new Date(),
-            revocationReason: args.kind === "REVOKED" ? "stripe_dispute" : "stripe_refund",
+            revocationReason: `${args.provider.toLowerCase()}_${args.kind === "REVOKED" ? "dispute" : "refund"}`,
           },
         });
       }
@@ -70,11 +71,29 @@ export async function processStripeReversal(args: {
       && (error as { code?: string }).code === "P2002"
     ) {
       const existing = await prisma.paymentWebhookEvent.findUnique({
-        where: { provider_eventId: { provider: "STRIPE", eventId: args.eventId } },
+        where: { provider_eventId: { provider: args.provider, eventId: args.eventId } },
         select: { id: true },
       });
       if (existing) return { ok: true, duplicate: true };
     }
     throw error;
   }
+}
+
+export function processStripeReversal(args: {
+  eventId: string;
+  eventType: string;
+  checkoutId: string;
+  kind: ReversalKind;
+}) {
+  return processPaymentReversal({ ...args, provider: "STRIPE" });
+}
+
+export function processPayPalReversal(args: {
+  eventId: string;
+  eventType: string;
+  checkoutId: string;
+  kind: ReversalKind;
+}) {
+  return processPaymentReversal({ ...args, provider: "PAYPAL" });
 }
