@@ -67,7 +67,18 @@ export async function handlePayPalWebhook({
   const resource = event.resource;
   let captureIds = [];
   if (event.event_type === "PAYMENT.CAPTURE.REFUNDED") {
-    if (typeof resource?.id === "string" && resource.id) captureIds = [resource.id];
+    const relatedCaptureId = resource?.supplementary_data?.related_ids?.capture_id;
+    if (typeof relatedCaptureId === "string" && relatedCaptureId) {
+      captureIds = [relatedCaptureId];
+    } else if (resource?.resource_type === "capture" && typeof resource.id === "string" && resource.id) {
+      captureIds = [resource.id];
+    } else if (Array.isArray(resource?.links)) {
+      // Refund resources may link to their parent capture. Extract only the
+      // identifier from a known PayPal API path; never fetch a supplied URL.
+      const parent = resource.links.find((link) => link?.rel === "up" && typeof link.href === "string");
+      const match = parent?.href.match(/^https:\/\/api(?:-m)?\.(?:sandbox\.)?paypal\.com\/v2\/payments\/captures\/([A-Z0-9]+)$/i);
+      if (match) captureIds = [match[1]];
+    }
   } else {
     captureIds = getDisputedCaptureIds(resource);
   }
