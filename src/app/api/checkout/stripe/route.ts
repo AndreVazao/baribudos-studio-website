@@ -90,6 +90,9 @@ export async function POST(request: Request) {
         checkoutId: checkout.id,
         userEmail: normalizedEmail,
       },
+      payment_intent_data: {
+        metadata: { checkoutId: checkout.id },
+      },
     }, { idempotencyKey: checkout.id });
     createdStripeSessionId = typeof session.id === "string" ? session.id : null;
 
