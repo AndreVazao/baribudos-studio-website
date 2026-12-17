@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertPublicationVersionCanReplace } from "@/lib/publication-version";
@@ -6,12 +5,7 @@ import type { PublicationIngestInput } from "@/lib/publication-schema";
 import { inferProductType, makeVariantSlug } from "@/lib/publication-mapper";
 import { toPriceCents } from "@/lib/publication-price";
 import { getStudioAssetStorage } from "@/lib/studio-asset-storage-provider";
-
-function digestMatches(bytes: Buffer, expected: string): boolean {
-  const actual = createHash("sha256").update(bytes).digest();
-  const wanted = Buffer.from(expected, "hex");
-  return wanted.length === actual.length && timingSafeEqual(wanted, actual);
-}
+import { verifyAndStagePrivateAssets } from "@/lib/studio-private-manifest.mjs";
 
 function publicPayload(payload: PublicationIngestInput["payload"]) {
   const { private_downloads: _private, downloadable_files: _legacy, ...assets } = payload.assets;
@@ -23,7 +17,7 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
   if (payload.assets.downloadable_files?.length) throw new Error("paid_media_requires_private_asset_contract");
   const privateAssets = payload.assets.private_downloads ?? [];
   const storage = privateAssets.length ? getStudioAssetStorage() : null;
-  const staged: string[] = [];
+  let verifiedAssets: Array<{asset_id:string;role:string;sha256:string;content_type:string;size:number;storage_key:string}> = [];
   const variantSlug = makeVariantSlug(input);
   const priceCents = toPriceCents(payload.price);
   const productType = inferProductType(payload.formats) as any;
@@ -41,27 +35,7 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
   const safePayload = publicPayload(payload);
 
   try {
-    // The complete manifest is checked before the transaction can publish a row.
-    for (const asset of privateAssets) {
-      const incomingKey = `incoming/${asset.asset_id}`;
-      const bytes = await storage!.read(incomingKey);
-      if (!bytes) throw new Error(`private_asset_missing:${asset.asset_id}`);
-      if (bytes.length !== asset.size || !digestMatches(bytes, asset.sha256)) {
-        throw new Error(`private_asset_integrity_mismatch:${asset.asset_id}`);
-      }
-      const signatureValid =
-        asset.content_type === "image/jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff :
-        asset.content_type === "image/png" ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) :
-        asset.content_type === "image/webp" ? bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" :
-        asset.content_type === "application/epub+zip" ? bytes[0] === 0x50 && bytes[1] === 0x4b :
-        asset.content_type === "audio/mpeg" ? bytes.subarray(0, 3).toString("ascii") === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) :
-        bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
-      if (!signatureValid) throw new Error(`private_asset_type_mismatch:${asset.asset_id}`);
-      const prefix = asset.role === "PUBLIC_COVER" ? "public" : "private";
-      const key = `${prefix}/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`;
-      await storage!.put(key, bytes);
-      staged.push(key);
-    }
+    verifiedAssets = privateAssets.length ? await verifyAndStagePrivateAssets(privateAssets, input.variant_id, storage!) : [];
 
     return await prisma.$transaction(async (tx) => {
       const existingVariant = await tx.publicationVariant.findUnique({ where: { variantId: input.variant_id }, select: { payloadJson: true } });
@@ -96,14 +70,13 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
       });
       await tx.publicationAsset.deleteMany({ where: { variantIdRef: variant.variantId } });
       if (publicAssets.length) await tx.publicationAsset.createMany({ data: publicAssets.map((asset) => ({ variantIdRef: variant.variantId, role: asset.role, fileUrl: asset.fileUrl, visibility: "public" })) });
-      if (privateAssets.length) await tx.publicationAsset.createMany({ data: privateAssets.map((asset) => {
+      if (verifiedAssets.length) await tx.publicationAsset.createMany({ data: verifiedAssets.map((asset) => {
         const isPublic = asset.role === "PUBLIC_COVER";
-        const prefix = isPublic ? "public" : "private";
         return {
           variantIdRef: variant.variantId, role: isPublic ? "COVER" : asset.role,
           assetId: asset.asset_id,
           fileUrl: isPublic ? `/api/public/assets/${asset.asset_id}` : null,
-          storageKey: `${prefix}/${input.variant_id}/${asset.asset_id}/${asset.sha256.toLowerCase()}`,
+          storageKey: asset.storage_key,
           mimeType: asset.content_type, visibility: isPublic ? "public" : "private",
         };
       }) });
@@ -120,7 +93,6 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
   } catch (error) {
     // Content-addressed staged blobs are not catalogue-visible. Keep them so a
     // failed replay cannot delete a blob referenced by an earlier publication.
-    void staged;
     throw error;
   }
 }
