@@ -91,7 +91,7 @@ export class S3CompatibleStudioAssetStorage implements StudioAssetStorage {
     if (method === "PUT") headers["If-None-Match"] = "*";
     if (range) headers.Range = range;
     // Host is signed as required by SigV4; fetch supplies the Host header itself.
-    const canonicalHeaderValues = { ...headers, host: url.host };
+    const canonicalHeaderValues: Record<string, string> = { ...headers, host: url.host };
     const canonicalHeaderNames = Object.keys(canonicalHeaderValues).map((name) => name.toLowerCase()).sort();
     const canonicalHeaders = canonicalHeaderNames
       .map((name) => `${name}:${canonicalHeaderValues[Object.keys(canonicalHeaderValues).find((key) => key.toLowerCase() === name)!].trim()}\n`)
