@@ -8,7 +8,7 @@ import { syncPublicationToCommerce } from "@/lib/sync-commerce";
 import { fulfillPaidCheckout } from "@/lib/payment-fulfillment";
 import { processStripeReversal } from "@/lib/payment-reversal";
 import { findPurchasedPrivateAsset, recordPrivateAssetDeliveryAudit } from "@/lib/private-asset-delivery";
-import { handlePrivateAssetDownload } from "@/app/api/library/download/[assetId]/route";
+import { handlePrivateAssetDownload } from "@/lib/private-asset-download";
 import { GET as getPublicAsset } from "@/app/api/public/assets/[assetId]/route";
 import { PUT as receiveStudioAsset } from "@/app/api/studio/assets/[assetId]/route";
 
