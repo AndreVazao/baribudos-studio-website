@@ -277,6 +277,18 @@ enum UserRole {
 }
 
 
+model PaymentWebhookEvent {
+  id          String           @id @default(cuid())
+  provider    CheckoutProvider
+  eventId     String
+  eventType   String
+  checkoutId  String
+  processedAt DateTime         @default(now())
+
+  @@unique([provider, eventId], map: "uq_PaymentWebhookEvent_provider_event")
+  @@index([checkoutId, processedAt], map: "idx_PaymentWebhookEvent_checkout")
+}
+
 model PrivateAssetDeliveryAudit {
   id          String   @id @default(cuid())
   userId      String?

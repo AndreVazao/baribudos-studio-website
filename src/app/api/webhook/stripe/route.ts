@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isValidStripePaidSession, fulfillPaidCheckout } from "@/lib/payment-fulfillment";
 import { recoverStripeProviderRefIfOrphan } from "@/lib/stripe-orphan-session-recovery.mjs";
 import { handleStripeWebhook } from "@/lib/stripe-webhook-handler.mjs";
+import { processStripeReversal } from "@/lib/payment-reversal";
 import { paymentErrorPayload } from "@/lib/payment-error.mjs";
 
 export async function POST(request: Request) {
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
     recoverStripeProviderRefIfOrphan,
     isValidStripePaidSession,
     fulfillPaidCheckout,
+    processStripeReversal,
     json: (body, init) => NextResponse.json(body, init),
   });
 }
