@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { prisma } from "@/lib/prisma";
 import { findPurchasedPrivateAsset, recordPrivateAssetDeliveryAudit } from "@/lib/private-asset-delivery";
+import { fulfillPaidCheckout } from "@/lib/payment-fulfillment";
 
 const suffix = randomUUID().replace(/-/g, "");
 const userAEmail = `private-delivery-a-${suffix}@example.test`;
@@ -113,6 +114,33 @@ test("refunded, revoked checkout, revoked library entitlement and no-purchase ar
     const item = variants.find((variant) => variant.slug.includes(`-${key}-`))!;
     assert.equal(await findPurchasedPrivateAsset(userAId, item.assetId), null, key);
   }
+});
+
+test("a fresh validated purchase restores a previously revoked library entitlement", async () => {
+  const item = variants.find((variant) => variant.slug.includes("-entitlement-revoked-"))!;
+  const checkout = await prisma.checkout.create({
+    data: {
+      userId: userAId,
+      provider: "STRIPE",
+      providerRef: `local-repurchase-${suffix}`,
+      amountCents: 100,
+      currency: "EUR",
+      status: "PENDING",
+      items: { create: [{ productId: item.productId, quantity: 1, unitAmountCents: 100 }] },
+    },
+  });
+  const result = await prisma.$transaction((tx) => fulfillPaidCheckout(tx, {
+    checkoutId: checkout.id,
+    provider: "STRIPE",
+    providerRef: checkout.providerRef!,
+  }));
+  assert.deepEqual(result, { ok: true, alreadyPaid: false });
+  assert.ok(await findPurchasedPrivateAsset(userAId, item.assetId));
+  const entitlement = await prisma.customerLibrary.findUnique({
+    where: { userId_productId: { userId: userAId, productId: item.productId } },
+  });
+  assert.equal(entitlement?.revokedAt, null);
+  assert.equal(entitlement?.revocationReason, null);
 });
 
 test("each delivery and denial can be audited without recording storage keys", async () => {
