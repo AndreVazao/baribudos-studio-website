@@ -98,6 +98,89 @@ async function cleanupCase(item: { publicationId: string; variantId: string; ipS
   await prisma.intellectualProperty.deleteMany({ where: { slug: item.ipSlug } });
 }
 
+test("two variants sharing identical cover and EPUB bytes publish independently", async () => {
+  const first = makeInput();
+  const secondVariantId = `${first.variant_id}:variant-b`;
+  const secondPublicationId = `${first.publication_id}:variant-b`;
+  cases.push({
+    publicationId: secondPublicationId,
+    variantId: secondVariantId,
+    ipSlug: first.payload.ip_slug,
+  });
+  const second = {
+    ...first,
+    publication_id: secondPublicationId,
+    variant_id: secondVariantId,
+    payload: {
+      ...first.payload,
+      language: "en",
+      title: "Shared assets, second variant",
+      seo: { ...first.payload.seo, title: "Shared assets, second variant" },
+    },
+  };
+
+  const coverBytes = Buffer.from([255, 216, 255, 0, 1, 2]);
+  const epubBytes = Buffer.from([80, 75, 3, 4, 98, 111, 111, 107]);
+  const makeVariantAssetId = (variantId: string, role: string, language: string, bytes: Buffer) =>
+    createHash("sha256")
+      .update(`${first.project_id}|${variantId}|${role}|${language}|${createHash("sha256").update(bytes).digest("hex")}`)
+      .digest("hex");
+
+  const publishVariant = async (input: typeof first) => {
+    const coverId = makeVariantAssetId(input.variant_id, "PUBLIC_COVER", "", coverBytes);
+    const epubId = makeVariantAssetId(input.variant_id, "PAID_EBOOK", input.payload.language, epubBytes);
+    const manifest = [
+      makePrivateAsset(coverId, coverBytes, "PUBLIC_COVER", "image/jpeg"),
+      makePrivateAsset(epubId, epubBytes, "PAID_EBOOK", "application/epub+zip"),
+    ];
+    await assetStorage.put(`incoming/${coverId}`, coverBytes);
+    await assetStorage.put(`incoming/${epubId}`, epubBytes);
+    const envelope = {
+      ...input,
+      payload: {
+        ...input.payload,
+        assets: {
+          ...input.payload.assets,
+          cover: `/api/public/assets/${coverId}`,
+          private_downloads: manifest,
+        },
+      },
+    };
+    await syncPublicationToCommerce(envelope as never);
+    return { coverId, epubId };
+  };
+
+  const firstIds = await publishVariant(first);
+  const secondIds = await publishVariant(second);
+
+  assert.notEqual(firstIds.coverId, secondIds.coverId);
+  assert.notEqual(firstIds.epubId, secondIds.epubId);
+  for (const [variantId, ids] of [
+    [first.variant_id, firstIds],
+    [second.variant_id, secondIds],
+  ] as const) {
+    const assets = await prisma.publicationAsset.findMany({
+      where: { variantIdRef: variantId },
+    });
+    assert.equal(assets.length, 2);
+    const cover = assets.find(asset => asset.assetId === ids.coverId);
+    const epub = assets.find(asset => asset.assetId === ids.epubId);
+    assert.ok(cover);
+    assert.ok(epub);
+    assert.equal(cover.visibility, "public");
+    assert.equal(cover.fileUrl, `/api/public/assets/${ids.coverId}`);
+    assert.equal(epub.visibility, "private");
+    assert.equal(epub.fileUrl, null);
+  }
+
+  assert.equal(await prisma.product.count({
+    where: { publicationVariantId: first.variant_id },
+  }), 1);
+  assert.equal(await prisma.product.count({
+    where: { publicationVariantId: second.variant_id },
+  }), 1);
+});
+
 after(async () => {
   for (const item of cases) await cleanupCase(item);
   await prisma.$disconnect();
