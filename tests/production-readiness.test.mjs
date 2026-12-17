@@ -78,3 +78,39 @@ test("rejects short secrets and malformed database URLs", () => {
   assert.ok(codes.includes("database_url_must_use_postgresql"));
   assert.ok(codes.includes("secret_too_short"));
 });
+
+test("rejects the literal PostgreSQL template in both database URL fields", () => {
+  const template = "postgresql://USER:PASSWORD@HOST:5432/baribudos";
+  const result = evaluateProductionReadiness({
+    ...completeEnv,
+    DATABASE_URL: template,
+    DIRECT_URL: template,
+  }, { storageAdapterAvailable: true });
+
+  assert.equal(result.ready, false);
+  assert.deepEqual(result.issues, [{
+    code: "hosting_environment_variables_missing_or_placeholder",
+    missing: ["DATABASE_URL", "DIRECT_URL"],
+  }]);
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes("USER"), false);
+  assert.equal(serialized.includes("PASSWORD"), false);
+  assert.equal(serialized.includes("HOST"), false);
+});
+
+test("rejects template markers in either database URL independently", () => {
+  for (const [key, value] of [
+    ["DATABASE_URL", "postgresql://USER:real-looking-password@db.example.test:5432/store"],
+    ["DIRECT_URL", "postgresql://real-looking-user:PASSWORD@db.example.test:5432/store"],
+    ["DATABASE_URL", "postgresql://real-looking-user:real-looking-password@HOST:5432/store"],
+  ]) {
+    const result = evaluateProductionReadiness({
+      ...completeEnv,
+      [key]: value,
+    }, { storageAdapterAvailable: true });
+    assert.ok(
+      result.issues.some((issue) => issue.missing.includes(key)),
+      key,
+    );
+  }
+});
