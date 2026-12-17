@@ -57,7 +57,7 @@ test("rejects non-HTTPS domain and non-live payment configuration", () => {
   const env = {
     ...completeEnv,
     NEXT_PUBLIC_SITE_URL: "http://baribudos.com",
-    STRIPE_SECRET_KEY: "sk_test_" + "x".repeat(32),
+    STRIPE_SECRET_KEY: "sk_test_" + "t".repeat(32),
     PAYPAL_MODE: "sandbox",
   };
   const result = evaluateProductionReadiness(env, { storageAdapterAvailable: true });
