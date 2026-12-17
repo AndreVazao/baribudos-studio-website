@@ -17,6 +17,8 @@ const REQUIRED_ENV = [
   "AUTH_JWT_SECRET",
 ];
 
+const DATABASE_ENV = ["DATABASE_URL", "DIRECT_URL"];
+
 const SECRET_ENV = [
   "STUDIO_PUBLISH_API_KEY",
   "ADMIN_PANEL_KEY",
@@ -33,13 +35,30 @@ function isPlaceholder(value) {
     || /(?:replace_with|trocar|placeholder|example|changeme|your[_ -]?|^x{3,}$|^<.*>$)/i.test(normalized);
 }
 
+function isDatabaseUrlPlaceholder(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return true;
+
+  try {
+    const parsed = new URL(raw);
+    return parsed.username.toLowerCase() === "user"
+      || parsed.password.toLowerCase() === "password"
+      || parsed.hostname.toLowerCase() === "host";
+  } catch {
+    return false;
+  }
+}
+
 function add(issues, code, missing = []) {
   issues.push({ code, missing });
 }
 
 export function evaluateProductionReadiness(env = process.env, options = {}) {
   const issues = [];
-  const missing = REQUIRED_ENV.filter((key) => isPlaceholder(env[key]));
+  const missing = REQUIRED_ENV.filter((key) => (
+    isPlaceholder(env[key])
+    || (DATABASE_ENV.includes(key) && isDatabaseUrlPlaceholder(env[key]))
+  ));
   if (missing.length) add(issues, "hosting_environment_variables_missing_or_placeholder", missing);
 
   for (const key of SECRET_ENV) {
@@ -49,7 +68,7 @@ export function evaluateProductionReadiness(env = process.env, options = {}) {
     }
   }
 
-  for (const key of ["DATABASE_URL", "DIRECT_URL"]) {
+  for (const key of DATABASE_ENV) {
     const value = String(env[key] || "").trim();
     if (value && !isPlaceholder(value) && !/^postgres(?:ql)?:\/\//i.test(value)) {
       add(issues, "database_url_must_use_postgresql", [key]);
