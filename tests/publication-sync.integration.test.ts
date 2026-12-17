@@ -102,10 +102,11 @@ test("two variants sharing identical cover and EPUB bytes publish independently"
   const first = makeInput();
   const secondVariantId = `${first.variant_id}:variant-b`;
   const secondPublicationId = `${first.publication_id}:variant-b`;
+  const secondIpSlug = `integration-variant-b-${randomUUID()}`;
   cases.push({
     publicationId: secondPublicationId,
     variantId: secondVariantId,
-    ipSlug: first.payload.ip_slug,
+    ipSlug: secondIpSlug,
   });
   const second = {
     ...first,
@@ -114,6 +115,8 @@ test("two variants sharing identical cover and EPUB bytes publish independently"
     payload: {
       ...first.payload,
       language: "en",
+      ip_slug: secondIpSlug,
+      project_slug: `project-variant-b-${randomUUID()}`,
       title: "Shared assets, second variant",
       seo: { ...first.payload.seo, title: "Shared assets, second variant" },
     },
