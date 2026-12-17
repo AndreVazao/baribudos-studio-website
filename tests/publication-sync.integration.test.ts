@@ -145,6 +145,7 @@ test("two variants sharing identical cover and EPUB bytes publish independently"
         assets: {
           ...input.payload.assets,
           cover: `/api/public/assets/${coverId}`,
+          gallery: [],
           private_downloads: manifest,
         },
       },
