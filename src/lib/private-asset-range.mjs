@@ -4,7 +4,7 @@ export function parseSingleByteRange(header, size) {
   }
   if (!header.startsWith("bytes=") || header.includes(",")) return { kind: "invalid" };
   const value = header.slice(6).trim();
-  const match = /^(\\d*)-(\\d*)$/.exec(value);
+  const match = /^(\d*)-(\d*)$/.exec(value);
   if (!match || (!match[1] && !match[2]) || size === 0) return { kind: "invalid" };
 
   let start;
