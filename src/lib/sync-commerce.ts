@@ -31,7 +31,7 @@ export async function syncPublicationToCommerce(input: PublicationIngestInput) {
     ? `${payload.ip_slug}-${payload.series_name.toLowerCase().replace(/\s+/g, "-")}`
     : null;
   const publicAssets = [
-    payload.assets.cover ? { role: "COVER", fileUrl: payload.assets.cover } : null,
+    payload.assets.cover && !privateAssets.some((asset) => asset.role === "PUBLIC_COVER") ? { role: "COVER", fileUrl: payload.assets.cover } : null,
     ...(payload.assets.logos || []).map((fileUrl) => ({ role: "LOGO", fileUrl })),
     ...(payload.assets.gallery || []).map((fileUrl) => ({ role: "GALLERY", fileUrl })),
     ...(payload.assets.sample_pages || []).map((fileUrl) => ({ role: "SAMPLE_PAGE", fileUrl })),

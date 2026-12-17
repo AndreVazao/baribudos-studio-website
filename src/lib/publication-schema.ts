@@ -11,7 +11,7 @@ const privateAssetSchema = z.object({
 }).strict();
 
 const publicAssetUrlSchema = z.string().refine((value) => {
-  if (/^\\/api\\/public\\/assets\\/[A-Za-z0-9_-]{8,128}$/.test(value)) return true;
+  if (/^\/api\/public\/assets\/[A-Za-z0-9_-]{8,128}$/.test(value)) return true;
   try { return isPublicHttpsAssetUrl(new URL(value).toString()); } catch { return false; }
 }, { message: "asset_url_must_be_public_https_or_website_asset_route" });
 
