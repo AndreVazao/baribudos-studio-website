@@ -9,7 +9,8 @@
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
     "ci:build": "prisma generate && next build",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "check:production-readiness": "node scripts/check-production-readiness.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
