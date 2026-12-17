@@ -134,6 +134,16 @@ test("requires complete S3-compatible storage configuration without exposing val
 });
 
 test("reports missing S3 settings and rejects insecure storage endpoints", () => {
+  const placeholders = evaluateProductionReadiness({
+    ...completeEnv,
+    STUDIO_ASSET_S3_ENDPOINT: "https://replace-with-endpoint.example",
+    STUDIO_ASSET_S3_BUCKET: "replace-with-private-bucket",
+  });
+  assert.ok(placeholders.issues.some((issue) =>
+    issue.code === "s3_compatible_storage_configuration_missing"
+    && issue.missing.includes("STUDIO_ASSET_S3_ENDPOINT")
+    && issue.missing.includes("STUDIO_ASSET_S3_BUCKET")));
+
   const missing = evaluateProductionReadiness({
     ...completeEnv,
     STUDIO_ASSET_S3_SECRET_ACCESS_KEY: undefined,
