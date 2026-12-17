@@ -94,7 +94,7 @@ export class S3CompatibleStudioAssetStorage implements StudioAssetStorage {
     const canonicalHeaderValues = { ...headers, host: url.host };
     const canonicalHeaderNames = Object.keys(canonicalHeaderValues).map((name) => name.toLowerCase()).sort();
     const canonicalHeaders = canonicalHeaderNames
-      .map((name) => `${name}:${canonicalHeaderValues[Object.keys(canonicalHeaderValues).find((key) => key.toLowerCase() === name)!].trim()}\\n`)
+      .map((name) => `${name}:${canonicalHeaderValues[Object.keys(canonicalHeaderValues).find((key) => key.toLowerCase() === name)!].trim()}\n`)
       .join("");
     const signedHeaders = canonicalHeaderNames.join(";");
     const canonicalUri = url.pathname.split("/").map((part) => part ? awsEncode(decodeURIComponent(part)) : "").join("/");
