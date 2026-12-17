@@ -8,7 +8,22 @@ const privateAssetSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/i),
   content_type: z.enum(["image/jpeg", "image/png", "image/webp", "application/epub+zip", "audio/mpeg", "audio/wav", "video/mp4"]),
   size: z.number().int().positive().max(500 * 1024 * 1024),
-}).strict();
+}).strict().superRefine((asset, context) => {
+  if (!roleMimeAllowlist[asset.role].has(asset.content_type)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["content_type"],
+      message: "private_asset_role_content_type_mismatch",
+    });
+  }
+});
+
+const roleMimeAllowlist = {
+  PUBLIC_COVER: new Set(["image/jpeg", "image/png", "image/webp"]),
+  PAID_EBOOK: new Set(["application/epub+zip"]),
+  PAID_AUDIOBOOK: new Set(["audio/mpeg", "audio/wav"]),
+  PAID_VIDEO: new Set(["video/mp4"]),
+};
 
 const publicAssetUrlSchema = z.string().refine((value) => {
   if (/^\/api\/public\/assets\/[A-Za-z0-9_-]{8,128}$/.test(value)) return true;
