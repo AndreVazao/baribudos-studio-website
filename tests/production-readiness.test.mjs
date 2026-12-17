@@ -44,10 +44,13 @@ test("valid provider settings remain blocked until a durable storage adapter is 
   }]);
 });
 
-test("complete configuration plus a registered durable adapter passes", () => {
+test("complete syntactic configuration remains blocked pending provider verification", () => {
   const result = evaluateProductionReadiness(completeEnv, { storageAdapterAvailable: true });
-  assert.equal(result.ready, true);
-  assert.deepEqual(result.issues, []);
+  assert.equal(result.ready, false);
+  assert.deepEqual(result.issues, [{
+    code: "s3_compatible_storage_provider_verification_required",
+    missing: [],
+  }]);
 });
 
 test("rejects placeholder secrets and reports only variable names", () => {
