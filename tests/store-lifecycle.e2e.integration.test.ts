@@ -25,6 +25,8 @@ class IsolatedMemoryAssetStorage {
 
 const storage = new IsolatedMemoryAssetStorage();
 configureStudioAssetStorage(storage);
+const studioApiKey = process.env.STUDIO_PUBLISH_API_KEY || "local-e2e-studio-key";
+process.env.STUDIO_PUBLISH_API_KEY ||= studioApiKey;
 
 const suffix = randomUUID().replace(/-/g, "");
 const publicationId = `e2e-publication-${suffix}`;
