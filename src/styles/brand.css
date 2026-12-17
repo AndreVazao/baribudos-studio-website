@@ -1,0 +1,41 @@
+.brand-logo-studio {
+  height: 78px;
+  width: auto;
+  object-fit: contain;
+}
+
+.brand-logo-studio-hero {
+  height: 112px;
+}
+
+.brand-logo-series {
+  height: 44px;
+  width: auto;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.brand-badge-protect {
+  height: 46px;
+  width: auto;
+  object-fit: contain;
+  opacity: 0.95;
+}
+
+@media (max-width: 768px) {
+  .brand-logo-studio {
+    height: 58px;
+  }
+
+  .brand-logo-studio-hero {
+    height: 82px;
+  }
+
+  .brand-logo-series {
+    height: 34px;
+  }
+
+  .brand-badge-protect {
+    height: 36px;
+  }
+}

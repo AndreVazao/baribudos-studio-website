@@ -1,0 +1,50 @@
+{
+  "fixture_kind": "source-derived Studio package mapper output",
+  "source_repository": "AndreVazao/baribudos-studio",
+  "source_file": "studio_core/services/website_contract_payload_service.py",
+  "mapping_observed": {
+    "public_asset_reference": "/api/public/assets/cover-001/file",
+    "epub_file_path": "/srv/baribudos/storage/projects/demo/outputs/epub/demo-pt-PT.epub",
+    "mapping_rule": "outputs.epub[*].file_path is copied into payload.assets.downloadable_files"
+  },
+  "website_payload": {
+    "project_id": "contract-fixture-project",
+    "project_slug": "contract-fixture-project",
+    "ip_slug": "baribudos-contract-fixture",
+    "ip_name": "Baribudos Contract Fixture",
+    "series_name": "",
+    "language": "pt-PT",
+    "title": "Contrato Studio Website — fixture local",
+    "subtitle": "",
+    "description": "Fixture sintética derivada da regra de mapeamento do serviço Studio.",
+    "short_description": "Fixture de contrato",
+    "formats": ["ebook"],
+    "price": 4.99,
+    "currency": "EUR",
+    "channel": "website",
+    "assets": {
+      "cover": "/api/public/assets/cover-001/file",
+      "logos": [],
+      "gallery": [],
+      "sample_pages": [],
+      "audiobook_preview": null,
+      "video_trailer": null,
+      "downloadable_files": [
+        "/srv/baribudos/storage/projects/demo/outputs/epub/demo-pt-PT.epub"
+      ]
+    },
+    "seo": {
+      "title": "Contrato Studio Website — fixture local",
+      "description": "Fixture sintética.",
+      "keywords": [],
+      "canonical_url": "",
+      "og_image": ""
+    },
+    "characters": [],
+    "themes": [],
+    "values": [],
+    "authors": [],
+    "badges": [],
+    "buy_links": []
+  }
+}
