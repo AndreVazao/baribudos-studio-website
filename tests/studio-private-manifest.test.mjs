@@ -36,3 +36,23 @@ test("cover is staged in public namespace and paid EPUB in private namespace", a
   const result=await verifyAndStagePrivateAssets([entry("cover_asset_01",cover,"PUBLIC_COVER","image/jpeg"),entry("paid_asset_0001")],"v1",s);
   assert.match(result[0].storage_key,/^public\//); assert.match(result[1].storage_key,/^private\//);
 });
+
+
+test("rejects EPUB bytes declared as a public cover before staging", async () => {
+  const s=new Store(); s.objects.set("incoming/bad_cover_0001",epub);
+  await assert.rejects(
+    verifyAndStagePrivateAssets([entry("bad_cover_0001",epub,"PUBLIC_COVER","application/epub+zip")],"v1",s),
+    /role_content_type_mismatch/
+  );
+  assert.equal(s.writes,0);
+});
+
+test("rejects image bytes declared as a paid EPUB before staging", async () => {
+  const s=new Store(); const cover=Buffer.from([255,216,255,0]);
+  s.objects.set("incoming/bad_epub_0001",cover);
+  await assert.rejects(
+    verifyAndStagePrivateAssets([entry("bad_epub_0001",cover,"PAID_EBOOK","image/jpeg")],"v1",s),
+    /role_content_type_mismatch/
+  );
+  assert.equal(s.writes,0);
+});
