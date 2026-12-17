@@ -90,9 +90,11 @@ export class S3CompatibleStudioAssetStorage implements StudioAssetStorage {
     if (this.config.sessionToken) headers["x-amz-security-token"] = this.config.sessionToken;
     if (method === "PUT") headers["If-None-Match"] = "*";
     if (range) headers.Range = range;
-    const canonicalHeaderNames = Object.keys(headers).map((name) => name.toLowerCase()).sort();
+    // Host is signed as required by SigV4; fetch supplies the Host header itself.
+    const canonicalHeaderValues = { ...headers, host: url.host };
+    const canonicalHeaderNames = Object.keys(canonicalHeaderValues).map((name) => name.toLowerCase()).sort();
     const canonicalHeaders = canonicalHeaderNames
-      .map((name) => `${name}:${headers[Object.keys(headers).find((key) => key.toLowerCase() === name)!].trim()}\n`)
+      .map((name) => `${name}:${canonicalHeaderValues[Object.keys(canonicalHeaderValues).find((key) => key.toLowerCase() === name)!].trim()}\\n`)
       .join("");
     const signedHeaders = canonicalHeaderNames.join(";");
     const canonicalUri = url.pathname.split("/").map((part) => part ? awsEncode(decodeURIComponent(part)) : "").join("/");
