@@ -127,6 +127,14 @@ export function evaluateProductionReadiness(env = process.env, options = {}) {
     } catch {
       add(issues, "s3_compatible_storage_endpoint_invalid", ["STUDIO_ASSET_S3_ENDPOINT"]);
     }
+    const bucket = String(env.STUDIO_ASSET_S3_BUCKET || "");
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) {
+      add(issues, "s3_compatible_storage_bucket_invalid", ["STUDIO_ASSET_S3_BUCKET"]);
+    }
+    const region = String(env.STUDIO_ASSET_S3_REGION || "");
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(region)) {
+      add(issues, "s3_compatible_storage_region_invalid", ["STUDIO_ASSET_S3_REGION"]);
+    }
     // Configuration is not proof of provider compatibility, credentials, durability or privacy.
     // Keep this explicit blocker until a separately approved live verification is recorded.
     add(issues, "s3_compatible_storage_provider_verification_required", []);
