@@ -53,6 +53,16 @@ export class LocalTestStudioAssetStorage implements StudioAssetStorage {
     }
   }
 
+  async readRange(key: string, start: number, end?: number): Promise<Buffer | null> {
+    if (!Number.isSafeInteger(start) || start < 0
+      || (end !== undefined && (!Number.isSafeInteger(end) || end < start))) {
+      throw new Error("studio_asset_storage_range_invalid");
+    }
+    const bytes = await this.read(key);
+    if (bytes === null) return null;
+    return bytes.subarray(start, end === undefined ? undefined : end + 1);
+  }
+
   async remove(key: string): Promise<void> {
     try { await unlink(this.resolveKey(key)); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
