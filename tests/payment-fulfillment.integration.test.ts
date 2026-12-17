@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { prisma } from "@/lib/prisma";
 import { createPayPalCaptureCapability } from "@/lib/paypal-capture-capability.mjs";
 import { fulfillPaidCheckout, isValidPayPalCapture, isValidStripePaidSession } from "@/lib/payment-fulfillment";
-import { processStripeReversal } from "@/lib/payment-reversal";
+import { processPayPalReversal, processStripeReversal } from "@/lib/payment-reversal";
 
 const suffix = randomUUID();
 const paypalOrder = `PAYPAL-${suffix}`;
@@ -208,6 +208,63 @@ test("signed reversal processing is atomic, replay-idempotent and monotonic unde
   const dispute = await processStripeReversal({
     eventId: `evt-dispute-${suffix}`,
     eventType: "charge.dispute.created",
+    checkoutId: checkout.id,
+    kind: "REVOKED",
+  });
+  assert.deepEqual(dispute, { ok: true, duplicate: false });
+  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id } }))?.status, "REVOKED");
+});
+
+
+test("PayPal refund/dispute events are provider-scoped, replay-idempotent and monotonic", async () => {
+  const providerRef = `PAYPAL-REVERSAL-${suffix}`;
+  const checkout = await prisma.checkout.create({
+    data: {
+      userId,
+      provider: "PAYPAL",
+      providerRef,
+      amountCents: 1299,
+      currency: "EUR",
+      status: "PAID",
+      items: { create: [{ productId, quantity: 1, unitAmountCents: 1299 }] },
+    },
+  });
+  await prisma.customerLibrary.upsert({
+    where: { userId_productId: { userId, productId } },
+    update: { revokedAt: null, revocationReason: null },
+    create: { userId, productId },
+  });
+
+  const refund = await processPayPalReversal({
+    eventId: `paypal-refund-${suffix}`,
+    eventType: "PAYMENT.CAPTURE.REFUNDED",
+    checkoutId: checkout.id,
+    kind: "REFUNDED",
+  });
+  assert.deepEqual(refund, { ok: true, duplicate: false });
+  assert.equal((await prisma.checkout.findUnique({ where: { id: checkout.id } }))?.status, "REFUNDED");
+  const library = await prisma.customerLibrary.findUnique({ where: { userId_productId: { userId, productId } } });
+  assert.ok(library?.revokedAt instanceof Date);
+  assert.equal(library?.revocationReason, "paypal_refund");
+
+  const replay = await processPayPalReversal({
+    eventId: `paypal-refund-${suffix}`,
+    eventType: "PAYMENT.CAPTURE.REFUNDED",
+    checkoutId: checkout.id,
+    kind: "REFUNDED",
+  });
+  assert.deepEqual(replay, { ok: true, duplicate: true });
+
+  const latePayment = await prisma.$transaction((tx) => fulfillPaidCheckout(tx, {
+    checkoutId: checkout.id,
+    provider: "PAYPAL",
+    providerRef,
+  }));
+  assert.deepEqual(latePayment, { ok: false, reason: "checkout_not_payable" });
+
+  const dispute = await processPayPalReversal({
+    eventId: `paypal-dispute-${suffix}`,
+    eventType: "CUSTOMER.DISPUTE.CREATED",
     checkoutId: checkout.id,
     kind: "REVOKED",
   });
