@@ -22,7 +22,8 @@ export async function processStripeReversal(args: {
       if (!checkout || checkout.provider !== "STRIPE") {
         return { ok: false as const, reason: "checkout_not_found" };
       }
-      if (!["PAID", "PENDING", "REFUNDED", "REVOKED"].includes(checkout.status)) {
+      const reversibleStatuses: string[] = ["PAID", "PENDING", "REFUNDED", "REVOKED"];
+      if (!reversibleStatuses.includes(checkout.status)) {
         return { ok: false as const, reason: "checkout_not_reversible" };
       }
 
